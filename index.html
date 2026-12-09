@@ -631,7 +631,7 @@
           <div class="flex flex-wrap items-end justify-between gap-2.5 mt-3">
             <div class="w-28">
               <label class="block text-[11px] font-medium text-slate-600 mb-1">Admin PIN</label>
-              <input type="password" id="sbPinInput" value="9999" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs tnum" />
+              <input type="password" id="sbPinInput" value="" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs tnum" />
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <button type="button" onclick="saveAndPullSupabase()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold">
@@ -692,7 +692,7 @@
  * ==========================================================================*/
 const DEFAULT_SUPABASE_URL = "https://pxjrdgbaywawezqwrysa.supabase.co";
 const DEFAULT_SUPABASE_KEY = "sb_publishable_A-iUqKYUGzEITMEAQAm3vQ_z8KymqBf";
-const ADMIN_PIN = "9999";
+const ADMIN_PIN = "6767";
 const SB_CHUNK_SIZE = 8000;
 const IDB_NAME = "LabourMonitorDB";
 const IDB_STORE = "snapshots";
@@ -2432,7 +2432,7 @@ async function publishToSupabase() {
   const url = sanitizeSupabaseUrl(document.getElementById("sbUrlInput").value);
   const key = normStr(document.getElementById("sbKeyInput").value);
   const pin = normStr(document.getElementById("sbPinInput").value);
-  if (pin !== ADMIN_PIN) { showToast("Admin PIN salah (default: 9999).", true); return; }
+  if (pin !== ADMIN_PIN) { showToast("Admin PIN salah.", true); return; }
   if (!url || !key) { showToast("Isi Supabase URL dan Publishable/Anon Key terlebih dahulu.", true); return; }
   if (!STATE.production.length && !STATE.operators.length) { showToast("Belum ada data untuk dipublikasikan.", true); return; }
 
