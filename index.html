@@ -6,6 +6,2695 @@
   <title>Labour Performance Monitor Internal</title>
   <link rel="icon" type="image/png" href="logo-albea.png" />
 
+  <!-- Fonts: Plus Jakarta Sans (Headings) & Poppins (Body) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Poppins', 'system-ui', 'sans-serif'],
+            heading: ['Plus Jakarta Sans', 'system-ui', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Resilient Dual-CDN Loaders for SheetJS & Chart.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"
+          onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';document.head.appendChild(s);"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"
+          onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js';document.head.appendChild(s);"></script>
+
+  <style>
+    body {
+      background: #F8FAFC;
+      color: #0F172A;
+      font-family: 'Poppins', system-ui, sans-serif;
+    }
+    h1, h2, h3, .font-heading {
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+    }
+    .tnum { font-variant-numeric: tabular-nums; }
+    .card {
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+      border-radius: 12px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+    .nav-tab {
+      position: relative;
+      padding: 12px 4px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: #64748B;
+      border-bottom: 2px solid transparent;
+      transition: color 0.15s, border-color 0.15s;
+      white-space: nowrap;
+    }
+    .nav-tab:hover { color: #0F172A; }
+    .nav-tab.active {
+      color: #2563EB;
+      border-bottom-color: #2563EB;
+      font-weight: 600;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .modal-bg {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(15, 23, 42, 0.45);
+      backdrop-filter: blur(2px);
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-bg.open { display: flex; }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 80;
+      max-width: 420px;
+      background: #0F172A;
+      color: #FFFFFF;
+      padding: 11px 16px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.22);
+      transform: translateY(140%);
+      opacity: 0;
+      transition: all 0.22s ease;
+    }
+    .toast.show { transform: translateY(0); opacity: 1; }
+    table th {
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: #64748B;
+      background: #F8FAFC;
+      border-bottom: 1px solid #E2E8F0;
+      padding: 10px 12px;
+      text-align: left;
+      white-space: nowrap;
+    }
+    table td {
+      font-size: 0.8rem;
+      color: #1E293B;
+      border-bottom: 1px solid #F1F5F9;
+      padding: 9px 12px;
+    }
+    table tbody tr:hover td { background: #F8FAFC; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+
+  <!-- Hidden Multi-File Input -->
+  <input type="file" id="fileInput" multiple accept=".xlsx,.xls,.csv" class="hidden" />
+
+  <!-- Global Drag & Drop Overlay -->
+  <div id="globalDropOverlay" class="fixed inset-0 z-50 hidden bg-slate-900/25 backdrop-blur-[2px] items-center justify-center p-6 pointer-events-none">
+    <div class="bg-white border-2 border-dashed border-blue-600 rounded-2xl p-10 max-w-md w-full text-center shadow-xl">
+      <div class="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-3 font-bold text-xl">↑</div>
+      <h2 id="overlayTitle" class="text-lg font-heading font-bold text-slate-900">Lepaskan File Excel / CSV Anda</h2>
+      <p id="overlaySub" class="text-xs text-slate-500 mt-1.5">Mendukung multi-file (.xlsx, .xls, .csv) secara bersamaan.</p>
+    </div>
+  </div>
+
+  <!-- Sticky 60px Top Header -->
+  <header class="sticky top-0 z-30 h-[60px] bg-white border-b border-slate-200">
+    <div class="max-w-[1280px] h-full mx-auto px-4 sm:px-6 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <img id="logoAlbea" src="logo-albea.png" alt="Albéa" class="h-7 w-auto object-contain shrink-0"
+             onerror="this.style.display='none';var d=document.getElementById('logoDivider');if(d)d.style.display='none';" />
+        <span id="logoDivider" class="w-px h-5 bg-slate-200 shrink-0"></span>
+        <h1 class="text-sm sm:text-base font-heading font-bold text-slate-900 tracking-tight truncate">
+          Labour Performance Monitor Internal
+        </h1>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" id="syncPill" onclick="openSyncModal()"
+                class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-medium text-slate-700 transition">
+          <span id="syncDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span id="syncLabel">Kosong</span>
+        </button>
+
+        <div class="inline-flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200" role="group" aria-label="Language">
+          <button type="button" id="langBtnID" onclick="setLanguage('ID')"
+                  class="px-2.5 py-1 rounded-md text-xs font-semibold transition bg-white text-slate-900 shadow-xs">ID</button>
+          <button type="button" id="langBtnEN" onclick="setLanguage('EN')"
+                  class="px-2.5 py-1 rounded-md text-xs font-medium transition text-slate-500 hover:text-slate-900">EN</button>
+        </div>
+
+        <button type="button" onclick="document.getElementById('fileInput').click()"
+                class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition shadow-xs">
+          <span data-i18n="btnUpload">Unggah Excel</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Underline Navigation Tabs -->
+  <nav class="bg-white border-b border-slate-200">
+    <div class="max-w-[1280px] mx-auto px-4 sm:px-6 flex items-center justify-between gap-4 overflow-x-auto">
+      <div class="flex items-center gap-6">
+        <button type="button" class="nav-tab active" data-tab="tab-overview" onclick="switchTab('tab-overview')" data-i18n="navOverview">Ringkasan</button>
+        <button type="button" class="nav-tab" data-tab="tab-ops" onclick="switchTab('tab-ops')" data-i18n="navOps">Operator &amp; Mesin</button>
+        <button type="button" class="nav-tab" data-tab="tab-checker" onclick="switchTab('tab-checker')">
+          <span data-i18n="navChecker">Pemeriksa Data</span>
+          <span id="checkerBadge" class="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-slate-100 text-slate-600 tnum">0/6</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="tab-builder" onclick="switchTab('tab-builder')" data-i18n="navBuilder">Pembuat Template</button>
+      </div>
+
+      <button type="button" onclick="openSyncModal()" class="sm:hidden text-xs font-medium text-blue-600 py-2 whitespace-nowrap" data-i18n="btnSyncShort">Sync</button>
+    </div>
+  </nav>
+
+  <!-- Main Workspace -->
+  <main class="max-w-[1280px] w-full mx-auto px-4 sm:px-6 py-5 flex-1">
+
+    <!-- Empty Dropzone Hero (Visible when no data loaded) -->
+    <section id="emptyStateHero" class="card p-8 sm:p-10 text-center mb-5">
+      <div class="max-w-xl mx-auto">
+        <div class="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-3 text-lg font-bold">↑</div>
+        <h2 class="text-lg font-heading font-bold text-slate-900" data-i18n="heroTitle">Tarik &amp; Lepaskan File Excel Produksi / HR di Sini</h2>
+        <p class="text-xs sm:text-sm text-slate-500 mt-1.5" data-i18n="heroSub">
+          Mendukung multi-file (.xlsx, .xls, .csv) sekaligus: Data Produksi YTD/Shift, Master Operator, Absensi Harian, Matriks Skill, Kamus Jam Warna, dan Mapping Bay.
+        </p>
+        <div class="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+          <button type="button" onclick="document.getElementById('fileInput').click()"
+                  class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition" data-i18n="btnChooseFiles">
+            Pilih File Excel / CSV
+          </button>
+          <button type="button" onclick="loadSampleDemo()"
+                  class="px-4 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold transition" data-i18n="btnLoadDemo">
+            Coba Data Simulasi
+          </button>
+          <button type="button" onclick="switchTab('tab-builder')"
+                  class="px-4 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold transition" data-i18n="btnOpenTemplates">
+            Unduh Template Excel
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Loaded Files & Hygiene Status Bar -->
+    <div id="activeFileBar" class="hidden mb-4 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div id="fileChipList" class="flex flex-wrap items-center gap-2"></div>
+        <div class="flex items-center gap-2 text-xs">
+          <button type="button" onclick="openAuditModal()" id="auditBtn"
+                  class="hidden px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-medium transition"></button>
+          <button type="button" onclick="openSyncModal()"
+                  class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-medium transition" data-i18n="btnShareSync">
+            Simpan &amp; Bagikan
+          </button>
+          <button type="button" onclick="document.getElementById('fileInput').click()"
+                  class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-blue-600 font-medium transition" data-i18n="btnAddFile">
+            + Tambah File
+          </button>
+          <button type="button" onclick="clearAllData()"
+                  class="px-2.5 py-1 rounded-lg bg-white hover:bg-rose-50 border border-slate-200 text-rose-600 font-medium transition" data-i18n="btnClear">
+            Hapus Data
+          </button>
+        </div>
+      </div>
+
+      <!-- Grain Notice Banner (V1 Daily vs Shift Mode) -->
+      <div id="grainNotice" class="hidden px-3.5 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+        <span id="grainNoticeText"></span>
+        <button type="button" onclick="switchTab('tab-checker')" class="font-semibold underline text-amber-900 hover:text-amber-700" data-i18n="btnOpenChecker">
+          Buka Pemeriksa Data
+        </button>
+      </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- TAB 1: OVERVIEW                                           -->
+    <!-- ========================================================= -->
+    <section id="tab-overview" class="tab-panel active space-y-4">
+      <!-- Compact Filter Bar -->
+      <div id="filterBar" class="card px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2.5 text-xs">
+          <span class="text-slate-500 font-medium" data-i18n="lblPeriod">Periode:</span>
+          <input type="date" id="filterDateFrom" onchange="applyFilters()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs tnum" />
+          <span class="text-slate-400">–</span>
+          <input type="date" id="filterDateTo" onchange="applyFilters()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs tnum" />
+
+          <select id="filterBuilding" onchange="applyFilters()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs">
+            <option value="ALL">Semua Gedung</option>
+          </select>
+          <select id="filterGroup" onchange="applyFilters()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs">
+            <option value="ALL">Semua Grup Shift</option>
+          </select>
+          <select id="filterStatus" onchange="applyFilters()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs">
+            <option value="ALL">Semua Status Karyawan</option>
+          </select>
+        </div>
+        <button type="button" onclick="resetFilters()" class="text-xs font-medium text-slate-500 hover:text-slate-900" data-i18n="btnReset">Reset</button>
+      </div>
+
+      <!-- 6 Minimalist KPI Cards -->
+      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div class="card p-4">
+          <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500" data-i18n="kpiOle">OLE / OEE %</div>
+          <div id="kpiOle" class="text-2xl font-heading font-bold text-slate-900 mt-1 tnum">—</div>
+          <div id="kpiOleSub" class="text-[11px] text-slate-500 mt-1 tnum">U × E × Q</div>
+        </div>
+        <div class="card p-4">
+          <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500" data-i18n="kpiEff">Efisiensi Kerja %</div>
+          <div id="kpiEff" class="text-2xl font-heading font-bold text-slate-900 mt-1 tnum">—</div>
+          <div id="kpiEffSub" class="text-[11px] text-slate-500 mt-1 tnum">—</div>
+        </div>
+        <div class="card p-4">
+          <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500" data-i18n="kpiUtil">Utilisasi Kerja %</div>
+          <div id="kpiUtil" class="text-2xl font-heading font-bold text-slate-900 mt-1 tnum">—</div>
+          <div id="kpiUtilSub" class="text-[11px] text-slate-500 mt-1 tnum">—</div>
+        </div>
+        <div class="card p-4">
+          <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500" data-i18n="kpiScrap">Rasio Scrap %</div>
+          <div id="kpiScrap" class="text-2xl font-heading font-bold text-slate-900 mt-1 tnum">—</div>
+          <div id="kpiScrapSub" class="text-[11px] text-slate-500 mt-1 tnum">—</div>
+        </div>
+        <div class="card p-4">
+          <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500" data-i18n="kpiOutHr">Output / Jam</div>
+          <div id="kpiOutHr" class="text-2xl font-heading font-bold text-slate-900 mt-1 tnum">—</div>
+          <div id="kpiOutHrSub" class="text-[11px] text-slate-500 mt-1 tnum">—</div>
+        </div>
+        <div class="card p-4">
+          <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500" data-i18n="kpiOps">Operator &amp; Mesin</div>
+          <div id="kpiOps" class="text-2xl font-heading font-bold text-slate-900 mt-1 tnum">—</div>
+          <div id="kpiOpsSub" class="text-[11px] text-slate-500 mt-1 tnum">—</div>
+        </div>
+      </div>
+
+      <!-- Top 2 Upgraded Charts -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- Chart 1: Clustered Column Chart per Building -->
+        <div class="card p-5">
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <h3 class="text-sm font-heading font-bold text-slate-900" data-i18n="chartBldTitle">Efisiensi &amp; Output per Gedung</h3>
+              <p class="text-xs text-slate-500 mt-0.5" data-i18n="chartBldSub">Perbandingan berdampingan Efisiensi % (biru) dan Total Output (hijau)</p>
+            </div>
+          </div>
+          <div class="relative h-[285px]">
+            <canvas id="chartBuilding"></canvas>
+          </div>
+        </div>
+
+        <!-- Chart 2: Granularity-Aware Trend Chart -->
+        <div class="card p-5">
+          <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
+            <div>
+              <h3 class="text-sm font-heading font-bold text-slate-900" data-i18n="chartTrendTitle">Tren Efisiensi &amp; Output</h3>
+              <p id="chartTrendSub" class="text-xs text-slate-500 mt-0.5" data-i18n="chartTrendSub">Pergerakan Efisiensi % (garis) dan volume Output (batang)</p>
+            </div>
+            <div class="inline-flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px]">
+              <button type="button" id="granD" onclick="setTrendGranularity('D')" class="px-2 py-0.5 rounded-md font-medium text-slate-600">Harian</button>
+              <button type="button" id="granW" onclick="setTrendGranularity('W')" class="px-2 py-0.5 rounded-md font-semibold bg-white text-slate-900 shadow-xs">Mingguan</button>
+              <button type="button" id="granM" onclick="setTrendGranularity('M')" class="px-2 py-0.5 rounded-md font-medium text-slate-600">Bulanan</button>
+            </div>
+          </div>
+          <div class="relative h-[285px]">
+            <canvas id="chartTrend"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Row: Full-Height 8-Color Breakdown + Workforce Status -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="card p-5 lg:col-span-2">
+          <div class="mb-3">
+            <h3 class="text-sm font-heading font-bold text-slate-900" data-i18n="chartColorTitle">Distribusi 8 Kategori Jam Warna (Downtime Breakdown)</h3>
+            <p class="text-xs text-slate-500 mt-0.5" data-i18n="chartColorSub">Alokasi jam produktif (GreenHour), changeover, kerusakan mesin, dan stop terencana</p>
+          </div>
+          <div class="relative h-[310px]">
+            <canvas id="chartColorHours"></canvas>
+          </div>
+        </div>
+
+        <div class="card p-5 flex flex-col">
+          <div class="mb-3">
+            <h3 class="text-sm font-heading font-bold text-slate-900" data-i18n="workforceTitle">Komposisi Status Karyawan &amp; Skill</h3>
+            <p class="text-xs text-slate-500 mt-0.5" data-i18n="workforceSub">Ringkasan jumlah operator, efisiensi, dan rasio scrap</p>
+          </div>
+          <div id="workforceSummaryBox" class="space-y-2.5 flex-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 2: OPERATORS & MACHINES                               -->
+    <!-- ========================================================= -->
+    <section id="tab-ops" class="tab-panel space-y-4">
+      <!-- Quadrant Scatter Chart -->
+      <div class="card p-5">
+        <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
+          <div>
+            <h3 class="text-sm font-heading font-bold text-slate-900" data-i18n="scatterTitle">Kuadran Performa Operator (Efisiensi % vs Rasio Scrap %)</h3>
+            <p class="text-xs text-slate-500 mt-0.5" data-i18n="scatterSub">Klik titik atau baris tabel untuk melihat kartu skor detail operator</p>
+          </div>
+          <div class="flex items-center gap-3 text-[11px] text-slate-600">
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>High Eff / Low Scrap</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>Standard</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>Coaching Needed</span>
+          </div>
+        </div>
+        <div class="relative h-[270px]">
+          <canvas id="chartScatter"></canvas>
+        </div>
+      </div>
+
+      <!-- Operator Leaderboard -->
+      <div class="card overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-heading font-bold text-slate-900" data-i18n="opTableTitle">Peringkat &amp; Evaluasi Operator</h3>
+            <p id="opTableSub" class="text-xs text-slate-500 mt-0.5"></p>
+          </div>
+          <div class="flex items-center gap-2">
+            <input type="text" id="opSearch" oninput="renderOpsTab()" placeholder="Cari NIK / Nama / Bay..."
+                   class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs w-48 focus:outline-none focus:border-blue-500" />
+            <select id="opSort" onchange="renderOpsTab()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white">
+              <option value="eff_desc">Efisiensi Tertinggi</option>
+              <option value="eff_asc">Efisiensi Terendah</option>
+              <option value="scrap_desc">Scrap Tertinggi</option>
+              <option value="out_desc">Output Terbanyak</option>
+            </select>
+          </div>
+        </div>
+        <div class="overflow-x-auto max-h-[420px]">
+          <table class="w-full border-collapse">
+            <thead class="sticky top-0 z-10">
+              <tr>
+                <th>NIK</th>
+                <th data-i18n="colName">Nama</th>
+                <th data-i18n="colStatus">Status</th>
+                <th>Bay / Gedung</th>
+                <th>Grup</th>
+                <th>Skill</th>
+                <th class="text-right">Efisiensi %</th>
+                <th class="text-right">Scrap %</th>
+                <th class="text-right">Output</th>
+              </tr>
+            </thead>
+            <tbody id="opTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Machine & Mold Diagnostics -->
+      <div class="card overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-heading font-bold text-slate-900" data-i18n="mchTableTitle">Diagnostik Mesin &amp; Mold (Cycle Time &amp; Cavity Loss)</h3>
+            <p class="text-xs text-slate-500 mt-0.5" data-i18n="mchTableSub">Memisahkan kendala mold (CT Act &gt; CTStd atau Cavity diblok) dari performa kerja operator</p>
+          </div>
+        </div>
+        <div class="overflow-x-auto max-h-[400px]">
+          <table class="w-full border-collapse">
+            <thead class="sticky top-0 z-10">
+              <tr>
+                <th>Bay</th>
+                <th>Asset ID</th>
+                <th data-i18n="colMachine">Nama Mesin</th>
+                <th class="text-right">CT Std / Act (s)</th>
+                <th class="text-right">Cvt Std / Act</th>
+                <th class="text-right">OEE %</th>
+                <th class="text-right">Green Hr</th>
+                <th class="text-right">Output</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="mchTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 3: DATA CHECKER (6 TABLES, GREEN/RED/AMBER)           -->
+    <!-- ========================================================= -->
+    <section id="tab-checker" class="tab-panel space-y-4">
+      <div class="card p-5">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="text-base font-heading font-bold text-slate-900" data-i18n="chkTitle">Pemeriksa Kesiapan Tabel &amp; Variabel Data</h2>
+            <p class="text-xs text-slate-500 mt-1" data-i18n="chkSub">
+              Memeriksa kelengkapan 6 tabel standar Labor Performance secara otomatis: ✓ Ada, ! Parsial / Perlu Cek, ✕ Belum Ada.
+            </p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="switchTab('tab-builder')" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition" data-i18n="btnGoBuilder">
+              Buat Template yang Kurang →
+            </button>
+          </div>
+        </div>
+        <div id="checkerSummaryCards" class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4"></div>
+      </div>
+
+      <div id="checkerTablesContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+
+      <!-- Raw Columns Inspector -->
+      <details class="card p-4">
+        <summary class="cursor-pointer text-xs font-semibold text-slate-700 select-none" data-i18n="rawColsTitle">
+          Inspektor Kolom Mentah (Raw Columns Inspector) — Klik untuk melihat header asli file yang diunggah
+        </summary>
+        <div id="rawColsContent" class="mt-3 text-xs text-slate-600 space-y-2"></div>
+      </details>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 4: TEMPLATE BUILDER (6 SHEETS + LIVE PREVIEW)         -->
+    <!-- ========================================================= -->
+    <section id="tab-builder" class="tab-panel space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <!-- Builder Controls -->
+        <div class="card p-5 space-y-4">
+          <div>
+            <h2 class="text-base font-heading font-bold text-slate-900" data-i18n="bldTitle">Pembuat Template Excel (.xlsx)</h2>
+            <p class="text-xs text-slate-500 mt-1" data-i18n="bldSub">Pilih sheet yang diperlukan, pratinjau isi tabel, lalu unduh sebagai file Excel siap pakai.</p>
+          </div>
+
+          <div class="space-y-2">
+            <div class="text-xs font-semibold text-slate-700" data-i18n="lblSelectSheets">Pilih Sheet untuk Bundel:</div>
+            <div id="tplSheetList" class="space-y-1.5"></div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1" data-i18n="lblHeaderStyle">Format Header</label>
+              <select id="tplHeaderMode" onchange="renderTemplatePreview()" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white">
+                <option value="STD">Standard MES/HR</option>
+                <option value="BI">Bilingual (EN / ID)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1" data-i18n="lblRowMode">Isi Baris</label>
+              <select id="tplRowMode" onchange="renderTemplatePreview()" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white">
+                <option value="SAMPLE">Baris Contoh</option>
+                <option value="PREFILL">Pre-Fill Data Unggahan</option>
+                <option value="BLANK">Header Kosong</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="space-y-2 pt-2">
+            <button type="button" onclick="downloadAllTemplates()"
+                    class="w-full px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition" data-i18n="btnDlBundle">
+              Unduh Semua Template (.xlsx + Panduan)
+            </button>
+            <button type="button" onclick="downloadSingleTemplate()"
+                    class="w-full px-4 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold transition" data-i18n="btnDlSingle">
+              Unduh Sheet yang Dipratinjau Saja
+            </button>
+          </div>
+        </div>
+
+        <!-- Live Spreadsheet Preview -->
+        <div class="card p-5 lg:col-span-2 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="text-sm font-heading font-bold text-slate-900" data-i18n="lblPreview">Pratinjau Langsung Spreadsheet</h3>
+              <p id="tplPreviewDesc" class="text-xs text-slate-500 mt-0.5"></p>
+            </div>
+            <select id="tplPreviewSelect" onchange="renderTemplatePreview()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white font-medium"></select>
+          </div>
+          <div class="overflow-x-auto border border-slate-200 rounded-lg flex-1">
+            <table id="tplPreviewTable" class="w-full border-collapse"></table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: SYNC & SHARED LIVE VIEW (IDB + GITHUB + SUPABASE)  -->
+  <!-- ========================================================= -->
+  <div id="syncModal" class="modal-bg" onclick="if(event.target===this)closeSyncModal()">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6">
+      <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+        <div>
+          <h3 class="text-base font-heading font-bold text-slate-900" data-i18n="syncTitle">Penyimpanan Lokal &amp; Shared Live View</h3>
+          <p class="text-xs text-slate-500 mt-0.5" data-i18n="syncSub">Kelola auto-save browser (IndexedDB), folder GitHub /data, dan sinkronisasi Supabase Cloud.</p>
+        </div>
+        <button type="button" onclick="closeSyncModal()" class="text-slate-400 hover:text-slate-700 text-lg leading-none px-1">×</button>
+      </div>
+
+      <div class="space-y-4 mt-4">
+        <!-- 1. IndexedDB -->
+        <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/60">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold text-slate-900">1. Auto-Save Lokal (IndexedDB)</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Menyimpan file Excel secara privat di browser perangkat ini agar tidak hilang saat tab ditutup.</div>
+            </div>
+            <span id="idbStatusBadge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-600">Kosong</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 mt-3 text-xs">
+            <div class="bg-white p-2.5 rounded-lg border border-slate-200">
+              <div class="text-[10px] text-slate-500">Terakhir Disimpan</div>
+              <div id="idbLastSaved" class="font-semibold text-slate-800 mt-0.5 tnum">—</div>
+            </div>
+            <div class="bg-white p-2.5 rounded-lg border border-slate-200">
+              <div class="text-[10px] text-slate-500">Baris Produksi</div>
+              <div id="idbProdCount" class="font-semibold text-slate-800 mt-0.5 tnum">0</div>
+            </div>
+            <div class="bg-white p-2.5 rounded-lg border border-slate-200">
+              <div class="text-[10px] text-slate-500">Operator / Absensi</div>
+              <div id="idbOpCount" class="font-semibold text-slate-800 mt-0.5 tnum">0 / 0</div>
+            </div>
+          </div>
+          <div class="mt-3 text-right">
+            <button type="button" onclick="clearLocalCache()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 border border-slate-200 text-rose-600 text-xs font-semibold">
+              Hapus Cache Lokal
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. GitHub /data folder -->
+        <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/60">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold text-slate-900">2. Shared Live View via Folder GitHub /data (Termudah)</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Upload file Excel + manifest.json ke folder <code>/data/</code> di repo GitHub agar semua orang otomatis memuat data terbaru.</div>
+            </div>
+            <span id="ghStatusBadge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-600">Belum Ada</span>
+          </div>
+          <div class="mt-3 flex flex-wrap items-center gap-2">
+            <button type="button" onclick="loadFromGitHubData(true)" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold">
+              Muat Ulang dari ./data/
+            </button>
+            <button type="button" onclick="downloadManifestJson()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">
+              Unduh manifest.json
+            </button>
+          </div>
+        </div>
+
+        <!-- 3. Supabase Cloud Chunked Sync -->
+        <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/60">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold text-slate-900">3. Shared Live View via Supabase Cloud (Compact Chunked v2)</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Kompresi kamus &amp; pemecahan 8.000 baris/bagian agar 30.000+ baris terunggah tanpa timeout HTTP 504.</div>
+            </div>
+            <span id="sbStatusBadge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-600">Belum Diatur</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3">
+            <div>
+              <label class="block text-[11px] font-medium text-slate-600 mb-1">Supabase Project URL</label>
+              <input type="url" id="sbUrlInput" placeholder="https://xxxx.supabase.co"
+                     class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-slate-600 mb-1">Publishable / Anon Key</label>
+              <input type="password" id="sbKeyInput" placeholder="sb_publishable_... atau eyJ..."
+                     class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs" />
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-end justify-between gap-2.5 mt-3">
+            <div class="w-28">
+              <label class="block text-[11px] font-medium text-slate-600 mb-1">Admin PIN</label>
+              <input type="password" id="sbPinInput" value="9999" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs tnum" />
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="saveAndPullSupabase()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold">
+                Simpan &amp; Tarik Live Data
+              </button>
+              <button type="button" id="btnPublishSb" onclick="publishToSupabase()" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+                Publikasikan ke Live View
+              </button>
+            </div>
+          </div>
+
+          <div class="mt-3 pt-3 border-t border-slate-200 flex items-center justify-between gap-2">
+            <span class="text-[11px] text-slate-600 font-medium">SQL Setup Tabel Supabase (<code>labour_snapshots</code>)</span>
+            <button type="button" onclick="copySupabaseSql()" class="px-2.5 py-1 rounded-md bg-white hover:bg-slate-100 border border-slate-200 text-[11px] font-semibold text-blue-600">
+              Salin SQL
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-5 text-right">
+        <button type="button" onclick="closeSyncModal()" class="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: DATA HYGIENE AUDIT -->
+  <div id="auditModal" class="modal-bg" onclick="if(event.target===this)document.getElementById('auditModal').classList.remove('open')">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <h3 class="text-base font-heading font-bold text-slate-900">Audit Kebersihan Data (Data Hygiene)</h3>
+        <button type="button" onclick="document.getElementById('auditModal').classList.remove('open')" class="text-slate-400 hover:text-slate-700 text-lg">×</button>
+      </div>
+      <div id="auditModalBody" class="mt-4 space-y-3 text-xs text-slate-700"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: OPERATOR SCORECARD -->
+  <div id="opModal" class="modal-bg" onclick="if(event.target===this)document.getElementById('opModal').classList.remove('open')">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full p-6">
+      <div class="flex items-start justify-between pb-3 border-b border-slate-100">
+        <div>
+          <h3 id="opModalName" class="text-base font-heading font-bold text-slate-900">Operator</h3>
+          <p id="opModalMeta" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+        <button type="button" onclick="document.getElementById('opModal').classList.remove('open')" class="text-slate-400 hover:text-slate-700 text-lg">×</button>
+      </div>
+      <div id="opModalBody" class="mt-4 space-y-3 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toastEl" class="toast"></div>
+
+<script>
+/* ============================================================================
+ * 1. CONFIGURATION & GLOBAL STATE
+ * ==========================================================================*/
+// Paste your Supabase URL & Publishable Key here if you want auto-sync on every device:
+const DEFAULT_SUPABASE_URL = "https://pxjrdgbaywawezqwrysa.supabase.co";
+const DEFAULT_SUPABASE_KEY = "";
+const ADMIN_PIN = "9999";
+const SB_CHUNK_SIZE = 8000;
+const IDB_NAME = "LabourMonitorDB";
+const IDB_STORE = "snapshots";
+
+const STATE = {
+  lang: localStorage.getItem("lm_lang") || "ID",
+  activeTab: "tab-overview",
+  trendGranularity: "AUTO", // AUTO | D | W | M
+  sourceMode: "EMPTY",      // EMPTY | LOCAL | GITHUB | SUPABASE | DEMO
+  filesMeta: [],            // [{name, type, rows, cols}]
+  production: [],
+  operators: [],
+  attendance: [],
+  skills: [],
+  colorLegend: [],
+  bayMapping: [],
+  audit: {
+    quarantined: [],
+    multiAssetBays: [],
+    blankOpBays: 0,
+    nonMachineOpBays: [],
+    unmappedProdBays: []
+  },
+  filteredProd: [],
+  filteredOps: [],
+  charts: {},
+  tplSelectedSheets: new Set([
+    "Production_Shift_Log",
+    "Operator_Master",
+    "Daily_Attendance_Rotation",
+    "Skill_Matrix",
+    "Color_Hour_Legend",
+    "Machine_Bay_Mapping"
+  ])
+};
+
+const COLOR_BUCKETS = [
+  { key: "green",  field: "GreenHour",  labelID: "GreenHour (Produktif)",  labelEN: "GreenHour (Productive)",  color: "#10B981", border: "#10B981" },
+  { key: "orange", field: "OrangeHour", labelID: "OrangeHour (Setup/Chg)", labelEN: "OrangeHour (Setup/Chg)", color: "#F59E0B", border: "#F59E0B" },
+  { key: "grey",   field: "GreyHour",   labelID: "GreyHour (Idle/Plan)",   labelEN: "GreyHour (Idle/Plan)",   color: "#94A3B8", border: "#94A3B8" },
+  { key: "purple", field: "PurpleHour", labelID: "PurpleHour (Mold/Proc)", labelEN: "PurpleHour (Mold/Proc)", color: "#8B5CF6", border: "#8B5CF6" },
+  { key: "white",  field: "WhiteHour",  labelID: "WhiteHour (No Plan)",    labelEN: "WhiteHour (No Plan)",    color: "#F1F5F9", border: "#94A3B8" },
+  { key: "red",    field: "RedHour",    labelID: "RedHour (Breakdown)",    labelEN: "RedHour (Breakdown)",    color: "#EF4444", border: "#EF4444" },
+  { key: "yellow", field: "YellowHour", labelID: "YellowHour (Wait/Mat)",  labelEN: "YellowHour (Wait/Mat)",  color: "#EAB308", border: "#CA8A04" },
+  { key: "blue",   field: "BlueHour",   labelID: "BlueHour (QC/Other)",    labelEN: "BlueHour (QC/Other)",    color: "#3B82F6", border: "#3B82F6" }
+];
+
+const I18N = {
+  ID: {
+    btnUpload: "Unggah Excel", navOverview: "Ringkasan", navOps: "Operator & Mesin",
+    navChecker: "Pemeriksa Data", navBuilder: "Pembuat Template", btnSyncShort: "Sync",
+    heroTitle: "Tarik & Lepaskan File Excel Produksi / HR di Sini",
+    heroSub: "Mendukung multi-file (.xlsx, .xls, .csv) sekaligus: Data Produksi YTD/Shift, Master Operator, Absensi Harian, Matriks Skill, Kamus Jam Warna, dan Mapping Bay.",
+    btnChooseFiles: "Pilih File Excel / CSV", btnLoadDemo: "Coba Data Simulasi", btnOpenTemplates: "Unduh Template Excel",
+    btnShareSync: "Simpan & Bagikan", btnAddFile: "+ Tambah File", btnClear: "Hapus Data",
+    btnOpenChecker: "Buka Pemeriksa Data", lblPeriod: "Periode:", btnReset: "Reset",
+    kpiOle: "OLE / OEE %", kpiEff: "Efisiensi Kerja %", kpiUtil: "Utilisasi Kerja %",
+    kpiScrap: "Rasio Scrap %", kpiOutHr: "Output / Jam", kpiOps: "Operator & Mesin",
+    chartBldTitle: "Efisiensi & Output per Gedung", chartBldSub: "Perbandingan berdampingan Efisiensi % (biru) dan Total Output (hijau)",
+    chartTrendTitle: "Tren Efisiensi & Output", chartTrendSub: "Pergerakan Efisiensi % (garis) dan volume Output (batang)",
+    chartColorTitle: "Distribusi 8 Kategori Jam Warna (Downtime Breakdown)",
+    chartColorSub: "Alokasi jam produktif (GreenHour), changeover, kerusakan mesin, dan stop terencana",
+    workforceTitle: "Komposisi Status Karyawan & Skill", workforceSub: "Ringkasan jumlah operator, efisiensi, dan rasio scrap",
+    scatterTitle: "Kuadran Performa Operator (Efisiensi % vs Rasio Scrap %)",
+    scatterSub: "Klik titik atau baris tabel untuk melihat kartu skor detail operator",
+    opTableTitle: "Peringkat & Evaluasi Operator", mchTableTitle: "Diagnostik Mesin & Mold (Cycle Time & Cavity Loss)",
+    mchTableSub: "Memisahkan kendala mold (CT Act > CTStd atau Cavity diblok) dari performa kerja operator",
+    colName: "Nama", colStatus: "Status", colMachine: "Nama Mesin",
+    chkTitle: "Pemeriksa Kesiapan Tabel & Variabel Data",
+    chkSub: "Memeriksa kelengkapan 6 tabel standar Labor Performance secara otomatis: ✓ Ada, ! Parsial / Perlu Cek, ✕ Belum Ada.",
+    btnGoBuilder: "Buat Template yang Kurang →",
+    rawColsTitle: "Inspektor Kolom Mentah (Raw Columns Inspector) — Klik untuk melihat header asli file yang diunggah",
+    bldTitle: "Pembuat Template Excel (.xlsx)", bldSub: "Pilih sheet yang diperlukan, pratinjau isi tabel, lalu unduh sebagai file Excel siap pakai.",
+    lblSelectSheets: "Pilih Sheet untuk Bundel:", lblHeaderStyle: "Format Header", lblRowMode: "Isi Baris",
+    btnDlBundle: "Unduh Semua Template (.xlsx + Panduan)", btnDlSingle: "Unduh Sheet yang Dipratinjau Saja",
+    lblPreview: "Pratinjau Langsung Spreadsheet", syncTitle: "Penyimpanan Lokal & Shared Live View",
+    syncSub: "Kelola auto-save browser (IndexedDB), folder GitHub /data, dan sinkronisasi Supabase Cloud.",
+    allBld: "Semua Gedung", allGrp: "Semua Grup Shift", allSts: "Semua Status Karyawan",
+    granD: "Harian", granW: "Mingguan", granM: "Bulanan"
+  },
+  EN: {
+    btnUpload: "Upload Excel", navOverview: "Overview", navOps: "Operators & Machines",
+    navChecker: "Data Checker", navBuilder: "Template Builder", btnSyncShort: "Sync",
+    heroTitle: "Drag & Drop Your Production / HR Excel Files Here",
+    heroSub: "Supports multi-file (.xlsx, .xls, .csv) drop: Production YTD/Shift Log, Operator Master, Daily Attendance, Skill Matrix, Color-Hour Legend, and Bay Mapping.",
+    btnChooseFiles: "Choose Excel / CSV Files", btnLoadDemo: "Load Demo Data", btnOpenTemplates: "Download Excel Templates",
+    btnShareSync: "Save & Share", btnAddFile: "+ Add Files", btnClear: "Clear Data",
+    btnOpenChecker: "Open Data Checker", lblPeriod: "Period:", btnReset: "Reset",
+    kpiOle: "OLE / OEE %", kpiEff: "Labor Efficiency %", kpiUtil: "Labor Utilization %",
+    kpiScrap: "Scrap Rate %", kpiOutHr: "Output / Hour", kpiOps: "Operators & Machines",
+    chartBldTitle: "Efficiency & Output by Building", chartBldSub: "Side-by-side comparison of Efficiency % (blue) and Total Output (green)",
+    chartTrendTitle: "Efficiency & Output Trend", chartTrendSub: "Efficiency % movement (line) over Output volume (bars)",
+    chartColorTitle: "8 Color-Hour Categories (Downtime Breakdown)",
+    chartColorSub: "Allocation of productive hours (GreenHour), changeover, breakdowns, and planned stops",
+    workforceTitle: "Workforce Status & Skill Breakdown", workforceSub: "Summary of operator count, efficiency, and scrap rate",
+    scatterTitle: "Operator Performance Quadrant (Efficiency % vs Scrap Rate %)",
+    scatterSub: "Click any point or table row to inspect the individual operator scorecard",
+    opTableTitle: "Operator Leaderboard & Evaluation", mchTableTitle: "Machine & Mold Diagnostics (Cycle Time & Cavity Loss)",
+    mchTableSub: "Isolates mold constraints (CT Act > CTStd or blocked cavities) from operator performance",
+    colName: "Name", colStatus: "Status", colMachine: "Machine Name",
+    chkTitle: "Table & Variable Readiness Checker",
+    chkSub: "Automatically audits your dropped files against all 6 standard Labor Performance tables: ✓ Present, ! Partial / Check, ✕ Missing.",
+    btnGoBuilder: "Build Missing Templates →",
+    rawColsTitle: "Raw Columns Inspector — Click to inspect original headers from uploaded files",
+    bldTitle: "Excel Template Builder (.xlsx)", bldSub: "Select required sheets, preview live structure, and export ready-to-use Excel workbooks.",
+    lblSelectSheets: "Select Sheets for Bundle:", lblHeaderStyle: "Header Format", lblRowMode: "Row Content",
+    btnDlBundle: "Download All Templates (.xlsx + Guide)", btnDlSingle: "Download Previewed Sheet Only",
+    lblPreview: "Live Spreadsheet Preview", syncTitle: "Local Persistence & Shared Live View",
+    syncSub: "Manage browser auto-save (IndexedDB), GitHub /data folder sync, and Supabase Cloud publishing.",
+    allBld: "All Buildings", allGrp: "All Shift Groups", allSts: "All Employment Statuses",
+    granD: "Daily", granW: "Weekly", granM: "Monthly"
+  }
+};
+
+function t(k) { return (I18N[STATE.lang] && I18N[STATE.lang][k]) || k; }
+
+function showToast(msg, isErr = false) {
+  const el = document.getElementById("toastEl");
+  el.textContent = msg;
+  el.style.background = isErr ? "#991B1B" : "#0F172A";
+  el.classList.add("show");
+  clearTimeout(el._timer);
+  el._timer = setTimeout(() => el.classList.remove("show"), 3600);
+}
+
+function fmtNum(n, dec = 0) {
+  if (n === null || n === undefined || isNaN(n)) return "—";
+  return Number(n).toLocaleString(STATE.lang === "ID" ? "id-ID" : "en-US", {
+    minimumFractionDigits: dec, maximumFractionDigits: dec
+  });
+}
+
+function fmtCompact(n) {
+  const v = Number(n) || 0;
+  if (Math.abs(v) >= 1e6) return (v / 1e6).toFixed(1) + "M";
+  if (Math.abs(v) >= 1e3) return (v / 1e3).toFixed(1) + "k";
+  return String(Math.round(v));
+}
+
+/* ============================================================================
+ * 2. LANGUAGE & NAVIGATION
+ * ==========================================================================*/
+function setLanguage(lang) {
+  STATE.lang = lang;
+  localStorage.setItem("lm_lang", lang);
+  const btnID = document.getElementById("langBtnID");
+  const btnEN = document.getElementById("langBtnEN");
+  if (lang === "ID") {
+    btnID.className = "px-2.5 py-1 rounded-md text-xs font-semibold transition bg-white text-slate-900 shadow-xs";
+    btnEN.className = "px-2.5 py-1 rounded-md text-xs font-medium transition text-slate-500 hover:text-slate-900";
+  } else {
+    btnEN.className = "px-2.5 py-1 rounded-md text-xs font-semibold transition bg-white text-slate-900 shadow-xs";
+    btnID.className = "px-2.5 py-1 rounded-md text-xs font-medium transition text-slate-500 hover:text-slate-900";
+  }
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    const k = el.getAttribute("data-i18n");
+    if (I18N[lang][k]) el.textContent = I18N[lang][k];
+  });
+  document.getElementById("granD").textContent = t("granD");
+  document.getElementById("granW").textContent = t("granW");
+  document.getElementById("granM").textContent = t("granM");
+  populateFilterDropdowns(true);
+  renderAll();
+}
+
+function switchTab(tabId) {
+  STATE.activeTab = tabId;
+  document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("active", p.id === tabId));
+  document.querySelectorAll(".nav-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tabId));
+  if (tabId === "tab-overview") renderOverviewCharts();
+  if (tabId === "tab-ops") renderOpsTab();
+  if (tabId === "tab-checker") renderDataChecker();
+  if (tabId === "tab-builder") renderTemplatePreview();
+}
+
+/* ============================================================================
+ * 3. EXCEL / CSV PARSER & AUTO-CLASSIFIER
+ * ==========================================================================*/
+function parseExcelDate(val) {
+  if (val === null || val === undefined || val === "") return "";
+  if (val instanceof Date && !isNaN(val)) return val.toISOString().slice(0, 10);
+  if (typeof val === "number" && val > 25000 && val < 75000) {
+    const d = new Date(Math.round((val - 25569) * 86400 * 1000));
+    return !isNaN(d) ? d.toISOString().slice(0, 10) : "";
+  }
+  const s = String(val).trim();
+  const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (iso) return `${iso[1]}-${iso[2].padStart(2, "0")}-${iso[3].padStart(2, "0")}`;
+  const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+  if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
+  const d = new Date(s);
+  return !isNaN(d) ? d.toISOString().slice(0, 10) : "";
+}
+
+function numVal(v) {
+  if (v === null || v === undefined || v === "") return 0;
+  if (typeof v === "number") return isFinite(v) ? v : 0;
+  const cleaned = String(v).replace(/,/g, "").trim();
+  const n = parseFloat(cleaned);
+  return isFinite(n) ? n : 0;
+}
+
+function normStr(v) { return v === null || v === undefined ? "" : String(v).trim(); }
+
+function extractBay(mchName, fallbackMachine) {
+  const s = normStr(mchName) || normStr(fallbackMachine);
+  const m = s.match(/\b([A-Z]\d{2,3})\b/);
+  return m ? m[1] : (s.length <= 5 ? s.toUpperCase() : "");
+}
+
+function mapBuildingGroup(bldRaw, bay) {
+  const s = normStr(bldRaw).toUpperCase();
+  if (s.includes("G-H") || s.includes("BLD G") || s.includes("BLD H") || /^G|^H/.test(bay)) return "GD. G-H";
+  if (s.includes("J-Q") || s.includes("BLD J") || s.includes("BLD Q") || /^J|^Q/.test(bay)) return "GD. J-Q";
+  if (s.includes("R-S") || s.includes("BLD R") || s.includes("BLD S") || /^R|^S/.test(bay)) return "GD. R-S";
+  return s || "OTHER";
+}
+
+function findHeaderRow(aoa) {
+  const keywords = ["empl.id", "nik", "nama karyawan", "date", "tanggal", "mchname", "machine", "output", "greenhour", "paid hours", "level", "skill", "color", "warna", "bay"];
+  let bestIdx = 0, bestScore = -1;
+  for (let i = 0; i < Math.min(10, aoa.length); i++) {
+    const row = aoa[i] || [];
+    let score = 0;
+    row.forEach(cell => {
+      const c = normStr(cell).toLowerCase();
+      if (keywords.some(k => c.includes(k))) score += 2;
+      else if (c.length > 0 && c.length < 35) score += 0.2;
+    });
+    if (score > bestScore) { bestScore = score; bestIdx = i; }
+  }
+  return bestIdx;
+}
+
+function classifySheet(headers) {
+  const h = headers.map(x => normStr(x).toLowerCase());
+  const has = (...terms) => terms.some(t => h.some(c => c.includes(t)));
+  if (has("greenhour", "oee_percent", "target qty", "ctstd", "cvtstd") || (has("output") && has("machine"))) return "production";
+  if (has("clock_in", "clock-in", "paid_hours", "paid hours", "overtime", "absen", "kehadiran", "attendance")) return "attendance";
+  if (has("skill_tier", "skill level", "assessment", "kompetensi") || (has("nik", "empl.id") && has("level") && !has("status karyawan"))) return "skills";
+  if (has("color_column", "warna", "hour_bucket", "operator_controllable")) return "colorLegend";
+  if (has("asset_id", "bay_code", "kode bay") && !has("output")) return "bayMapping";
+  if (has("empl.id", "nama karyawan", "status karyawan", "tanggal bergabung", "jabatan")) return "operators";
+  return "unknown";
+}
+
+function getCol(row, aliases) {
+  const keys = Object.keys(row);
+  for (const a of aliases) {
+    const al = a.toLowerCase();
+    const exact = keys.find(k => k.toLowerCase().trim() === al);
+    if (exact !== undefined) return row[exact];
+  }
+  for (const a of aliases) {
+    const al = a.toLowerCase();
+    const part = keys.find(k => k.toLowerCase().includes(al));
+    if (part !== undefined) return row[part];
+  }
+  return "";
+}
+
+async function handleFiles(fileList) {
+  if (typeof XLSX === "undefined") {
+    showToast("Library SheetJS (XLSX) belum termuat. Periksa koneksi lalu refresh (Ctrl+Shift+R).", true);
+    return;
+  }
+  const files = Array.from(fileList);
+  if (!files.length) return;
+
+  let loadedCount = 0;
+  for (const file of files) {
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: "array", cellDates: true });
+      wb.SheetNames.forEach(sheetName => {
+        if (sheetName.toLowerCase().includes("readme") || sheetName.toLowerCase().includes("panduan")) return;
+        const ws = wb.Sheets[sheetName];
+        const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: true });
+        if (aoa.length < 2) return;
+        const hdrIdx = findHeaderRow(aoa);
+        const headers = (aoa[hdrIdx] || []).map(h => normStr(h));
+        const type = classifySheet(headers);
+        if (type === "unknown") return;
+
+        const objects = [];
+        for (let r = hdrIdx + 1; r < aoa.length; r++) {
+          const arr = aoa[r];
+          if (!arr || arr.every(c => normStr(c) === "")) continue;
+          const obj = {};
+          headers.forEach((h, idx) => { if (h) obj[h] = arr[idx]; });
+          objects.push(obj);
+        }
+        ingestTable(type, objects, `${file.name}${wb.SheetNames.length > 1 ? " (" + sheetName + ")" : ""}`, headers.filter(Boolean));
+        loadedCount++;
+      });
+    } catch (err) {
+      console.error(err);
+      showToast(`Error reading ${file.name}: ${err.message}`, true);
+    }
+  }
+
+  if (loadedCount > 0) {
+    STATE.sourceMode = "LOCAL";
+    recomputeHygiene();
+    populateFilterDropdowns(false);
+    applyFilters();
+    await saveToIndexedDB();
+    updateSyncIndicators();
+    showToast(STATE.lang === "ID" ? `Berhasil memuat ${loadedCount} tabel dari Excel.` : `Successfully loaded ${loadedCount} tables.`);
+  }
+}
+
+function ingestTable(type, rows, sourceName, cols) {
+  STATE.filesMeta = STATE.filesMeta.filter(f => !(f.name === sourceName && f.type === type));
+  STATE.filesMeta.push({ name: sourceName, type, rows: rows.length, cols });
+
+  if (type === "production") {
+    const parsed = [];
+    const quarantined = [];
+    rows.forEach((r, idx) => {
+      const date = parseExcelDate(getCol(r, ["Date", "Tanggal"]));
+      const machine = normStr(getCol(r, ["Machine", "Asset ID", "Machine ID"]));
+      const mchName = normStr(getCol(r, ["MchName", "Machine Name", "Nama Mesin"]));
+      const bay = normStr(getCol(r, ["Bay", "Bay Code"])) || extractBay(mchName, machine);
+      const bld = mapBuildingGroup(getCol(r, ["Building", "Lokasi", "Gedung"]), bay);
+      const group = normStr(getCol(r, ["Group", "Shift", "Shift Group"])).toUpperCase();
+      const emplId = normStr(getCol(r, ["EMPL.ID", "NIK", "Operator ID"]));
+      const targetQty = numVal(getCol(r, ["Target Qty", "Target"]));
+      const output = numVal(getCol(r, ["Output", "Actual Output", "Total Units"]));
+      const scrap = numVal(getCol(r, ["Scrap", "Reject"]));
+      const cvtStd = numVal(getCol(r, ["CvtStd", "Cavity Std"]));
+      const cvtAct = numVal(getCol(r, ["Cvt Act", "CvtAct", "Cavity Act"]));
+      const ctStd = numVal(getCol(r, ["CTStd", "CT Std"]));
+      const ctAct = numVal(getCol(r, ["CT Act", "CTAct"]));
+      const timeA = numVal(getCol(r, ["TIME A", "TotalHour", "Total Hour"]));
+      const timeB = numVal(getCol(r, ["TIME B"]));
+      const timeC = numVal(getCol(r, ["TIME C", "GreenHour"]));
+      const timeD = numVal(getCol(r, ["TIME D"]));
+      const oeeRaw = numVal(getCol(r, ["OEE_Percent", "OEE %", "OEE"]));
+      const setupMin = numVal(getCol(r, ["Setup_Minutes", "Setup Minutes", "Changeover Min"]));
+
+      const green  = numVal(getCol(r, ["GreenHour"]));
+      const orange = numVal(getCol(r, ["OrangeHour"]));
+      const grey   = numVal(getCol(r, ["GreyHour"]));
+      const white  = numVal(getCol(r, ["WhiteHour"]));
+      const blue   = numVal(getCol(r, ["BlueHour"]));
+      const red    = numVal(getCol(r, ["RedHour"]));
+      const purple = numVal(getCol(r, ["PurpleHour"]));
+      const yellow = numVal(getCol(r, ["YellowHour"]));
+      const totalHr = timeA || (green + orange + grey + white + blue + red + purple + yellow);
+
+      // Quarantine corrupted adjustment / negative hour rows
+      if (totalHr < 0 || green < 0 || output < -500 || scrap > 100000) {
+        quarantined.push({ row: idx + 2, date, machine: bay || machine, totalHr, output, scrap, reason: totalHr < 0 ? "Negative Hours" : "Extreme Reversal Outlier" });
+        return;
+      }
+
+      // Compute accurate Engineered Standard Hours Earned:
+      // 1. Prefer valid TIME D directly from MES (matches Output/Target * TIME A)
+      // 2. Else use (Output / TargetQty) * (green || totalHr) when TargetQty > 0
+      // 3. Else fall back to cycle time formula (Output * CTStd) / (3600 * CvtStd)
+      let stdHr = 0;
+      if (timeD > 0 && timeD <= Math.max(48, totalHr * 2.5)) {
+        stdHr = timeD;
+      } else if (targetQty > 0 && output > 0) {
+        const refHr = totalHr > 0 ? totalHr : 8;
+        stdHr = Math.min(refHr * 1.5, (output / targetQty) * refHr);
+      } else if (ctStd > 0 && cvtStd > 0 && output > 0) {
+        stdHr = (output * ctStd) / (3600 * cvtStd);
+      }
+
+      const oeePct = oeeRaw > 1.5 ? oeeRaw : (oeeRaw > 0 ? oeeRaw * 100 : 0);
+
+      parsed.push({
+        date, machine, bay, bld, mchName: mchName || machine, group, emplId,
+        targetQty, output, scrap, cvtStd, cvtAct, ctStd, ctAct,
+        green, orange, grey, white, blue, red, purple, yellow,
+        totalHr, timeB: timeB || totalHr, stdHr, oeePct, setupMin
+      });
+    });
+    STATE.production = parsed;
+    STATE.audit.quarantined = quarantined;
+  } else if (type === "operators") {
+    STATE.operators = rows.map(r => {
+      const id = normStr(getCol(r, ["EMPL.ID", "NIK", "Employee ID"]));
+      const name = normStr(getCol(r, ["Nama Karyawan", "Full Name", "Name", "Nama"]));
+      const status = normStr(getCol(r, ["Status Karyawan", "Status", "Employment Status"])) || "Unknown";
+      const bay = normStr(getCol(r, ["Machine", "Bay", "Default Machine"])).toUpperCase();
+      const bld = mapBuildingGroup(getCol(r, ["Lokasi", "Building", "Gedung"]), bay);
+      const group = normStr(getCol(r, ["Group", "Shift", "Shift Group"])).toUpperCase();
+      const title = normStr(getCol(r, ["Jabatan", "Job Title"]));
+      const tenureY = numVal(getCol(r, ["Join Period (year)", "Tenure", "Masa Kerja"]));
+      const skill = normStr(getCol(r, ["Skill", "Skill_Tier", "Level"])).toUpperCase();
+      return { id, name, status, bay, bld, group, title, tenureY, skill };
+    }).filter(o => o.id || o.name);
+  } else if (type === "attendance") {
+    STATE.attendance = rows.map(r => ({
+      date: parseExcelDate(getCol(r, ["Date", "Tanggal"])),
+      id: normStr(getCol(r, ["EMPL.ID", "NIK"])),
+      group: normStr(getCol(r, ["Group", "Shift", "Shift Group"])).toUpperCase(),
+      bay: normStr(getCol(r, ["Actual_Bay", "Bay", "Machine"])).toUpperCase(),
+      paidHr: numVal(getCol(r, ["Paid_Hours", "Paid Hours", "Jam Dibayar"])),
+      otHr: numVal(getCol(r, ["Overtime_Hours", "Overtime", "Lembur"])),
+      status: normStr(getCol(r, ["Attendance_Status", "Status", "Kehadiran"])) || "Present"
+    })).filter(a => a.id && a.date);
+  } else if (type === "skills") {
+    STATE.skills = rows.map(r => ({
+      id: normStr(getCol(r, ["EMPL.ID", "NIK"])),
+      level: normStr(getCol(r, ["Skill_Tier", "Level", "Skill", "Kompetensi"])).toUpperCase()
+    })).filter(s => s.id && s.level);
+  } else if (type === "colorLegend") {
+    STATE.colorLegend = rows.map(r => ({
+      col: normStr(getCol(r, ["Color_Column", "Kolom Warna", "Color"])),
+      meaning: normStr(getCol(r, ["Meaning", "Arti", "Description"])),
+      controllable: normStr(getCol(r, ["Operator_Controllable", "Kendali Operator"]))
+    })).filter(c => c.col);
+  } else if (type === "bayMapping") {
+    STATE.bayMapping = rows.map(r => ({
+      bay: normStr(getCol(r, ["Bay_Code", "Bay", "Kode Bay"])).toUpperCase(),
+      asset: normStr(getCol(r, ["Asset_ID", "Machine", "ID Mesin"])),
+      active: normStr(getCol(r, ["Status", "Active"]))
+    })).filter(b => b.bay);
+  }
+
+  // Merge skills into operators if both exist
+  if (STATE.skills.length && STATE.operators.length) {
+    const sMap = new Map(STATE.skills.map(s => [s.id, s.level]));
+    STATE.operators.forEach(o => { if (sMap.has(o.id)) o.skill = sMap.get(o.id); });
+  }
+}
+
+function recomputeHygiene() {
+  // Multi-asset bays (e.g., G20, H02, J15, Q15)
+  const bayAssets = new Map();
+  STATE.production.forEach(p => {
+    if (!p.bay || !p.machine) return;
+    if (!bayAssets.has(p.bay)) bayAssets.set(p.bay, new Set());
+    bayAssets.get(p.bay).add(p.machine);
+  });
+  STATE.audit.multiAssetBays = [...bayAssets.entries()]
+    .filter(([, s]) => s.size > 1)
+    .map(([bay, s]) => ({ bay, assets: [...s] }));
+
+  // Operator blank / non-machine bays
+  let blank = 0;
+  const nonMch = [];
+  const opBays = new Set();
+  STATE.operators.forEach(o => {
+    if (!o.bay) blank++;
+    else if (!/^[A-Z]\d{2,3}$/.test(o.bay)) nonMch.push(`${o.name} (${o.bay})`);
+    else opBays.add(o.bay);
+  });
+  STATE.audit.blankOpBays = blank;
+  STATE.audit.nonMachineOpBays = nonMch;
+
+  // Active production bays missing operator
+  STATE.audit.unmappedProdBays = [...bayAssets.keys()].filter(b => !opBays.has(b)).sort();
+}
+
+/* ============================================================================
+ * 4. FILTERS & AGGREGATIONS
+ * ==========================================================================*/
+function populateFilterDropdowns(preserve) {
+  const bSel = document.getElementById("filterBuilding");
+  const gSel = document.getElementById("filterGroup");
+  const sSel = document.getElementById("filterStatus");
+  const prevB = preserve ? bSel.value : "ALL";
+  const prevG = preserve ? gSel.value : "ALL";
+  const prevS = preserve ? sSel.value : "ALL";
+
+  const blds = [...new Set([...STATE.production.map(p => p.bld), ...STATE.operators.map(o => o.bld)].filter(Boolean))].sort();
+  const grps = [...new Set([...STATE.production.map(p => p.group), ...STATE.operators.map(o => o.group)].filter(Boolean))].sort();
+  const stss = [...new Set(STATE.operators.map(o => o.status).filter(Boolean))].sort();
+
+  bSel.innerHTML = `<option value="ALL">${t("allBld")}</option>` + blds.map(x => `<option value="${x}">${x}</option>`).join("");
+  gSel.innerHTML = `<option value="ALL">${t("allGrp")}</option>` + grps.map(x => `<option value="${x}">${x}</option>`).join("");
+  sSel.innerHTML = `<option value="ALL">${t("allSts")}</option>` + stss.map(x => `<option value="${x}">${x}</option>`).join("");
+
+  if (preserve) {
+    bSel.value = blds.includes(prevB) ? prevB : "ALL";
+    gSel.value = grps.includes(prevG) ? prevG : "ALL";
+    sSel.value = stss.includes(prevS) ? prevS : "ALL";
+  }
+
+  if (!preserve && STATE.production.length) {
+    const dates = STATE.production.map(p => p.date).filter(Boolean).sort();
+    if (dates.length) {
+      document.getElementById("filterDateFrom").value = dates[0];
+      document.getElementById("filterDateTo").value = dates[dates.length - 1];
+    }
+  }
+}
+
+function resetFilters() {
+  populateFilterDropdowns(false);
+  applyFilters();
+}
+
+function applyFilters() {
+  const dFrom = document.getElementById("filterDateFrom").value;
+  const dTo = document.getElementById("filterDateTo").value;
+  const bld = document.getElementById("filterBuilding").value;
+  const grp = document.getElementById("filterGroup").value;
+  const sts = document.getElementById("filterStatus").value;
+
+  const opById = new Map(STATE.operators.map(o => [o.id, o]));
+  const hasShiftProd = STATE.production.some(p => p.group || p.emplId);
+
+  STATE.filteredOps = STATE.operators.filter(o => {
+    if (bld !== "ALL" && o.bld !== bld) return false;
+    if (grp !== "ALL" && o.group !== grp) return false;
+    if (sts !== "ALL" && o.status !== sts) return false;
+    return true;
+  });
+
+  const allowedBays = (sts !== "ALL" || (grp !== "ALL" && !hasShiftProd))
+    ? new Set(STATE.filteredOps.map(o => o.bay).filter(Boolean))
+    : null;
+
+  STATE.filteredProd = STATE.production.filter(p => {
+    if (dFrom && p.date && p.date < dFrom) return false;
+    if (dTo && p.date && p.date > dTo) return false;
+    if (bld !== "ALL" && p.bld !== bld) return false;
+    if (grp !== "ALL" && hasShiftProd && p.group && p.group !== grp) return false;
+    if (sts !== "ALL" && p.emplId && opById.has(p.emplId) && opById.get(p.emplId).status !== sts) return false;
+    if (allowedBays && allowedBays.size && !allowedBays.has(p.bay)) return false;
+    return true;
+  });
+
+  renderAll();
+}
+
+function calcMetrics(rows) {
+  let out = 0, scrap = 0, green = 0, total = 0, stdHr = 0, oeeSum = 0, oeeW = 0;
+  rows.forEach(r => {
+    out += r.output;
+    scrap += r.scrap;
+    green += r.green;
+    total += r.totalHr;
+    stdHr += r.stdHr;
+    if (r.oeePct > 0) { oeeSum += r.oeePct * (r.timeB || 1); oeeW += (r.timeB || 1); }
+  });
+  const util = total > 0 ? (green / total) * 100 : 0;
+  const eff = green > 0 ? Math.min(130, (stdHr / green) * 100) : 0;
+  const qual = (out + scrap) > 0 ? (out / (out + scrap)) * 100 : (out > 0 ? 100 : 0);
+  const scrapPct = (out + scrap) > 0 ? (scrap / (out + scrap)) * 100 : 0;
+  const ole = (util / 100) * (eff / 100) * (qual / 100) * 100;
+  const machOee = oeeW > 0 ? (oeeSum / oeeW) : ole;
+  const outPerHr = green > 0 ? (out / green) : 0;
+  return { out, scrap, green, total, stdHr, util, eff, qual, scrapPct, ole, machOee, outPerHr };
+}
+
+/* ============================================================================
+ * 5. MASTER RENDERING & UPGRADED CHARTS
+ * ==========================================================================*/
+function renderAll() {
+  const hasData = STATE.production.length > 0 || STATE.operators.length > 0;
+  document.getElementById("emptyStateHero").classList.toggle("hidden", hasData);
+  document.getElementById("activeFileBar").classList.toggle("hidden", !hasData);
+
+  renderFileBar();
+  renderKPIs();
+  if (STATE.activeTab === "tab-overview") renderOverviewCharts();
+  if (STATE.activeTab === "tab-ops") renderOpsTab();
+  renderDataChecker();
+  renderTemplateControls();
+  renderTemplatePreview();
+}
+
+function renderFileBar() {
+  const chips = document.getElementById("fileChipList");
+  chips.innerHTML = STATE.filesMeta.map(f => `
+    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-medium text-slate-700">
+      <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+      <span>${f.name}</span>
+      <span class="text-slate-400 tnum">(${fmtNum(f.rows)})</span>
+    </span>
+  `).join("");
+
+  const qCnt = STATE.audit.quarantined.length;
+  const mCnt = STATE.audit.multiAssetBays.length;
+  const auditBtn = document.getElementById("auditBtn");
+  if (qCnt > 0 || mCnt > 0 || STATE.audit.blankOpBays > 0) {
+    auditBtn.classList.remove("hidden");
+    auditBtn.textContent = STATE.lang === "ID"
+      ? `Audit Data (${qCnt} baris anomali, ${mCnt} bay ganda)`
+      : `Data Audit (${qCnt} quarantined, ${mCnt} multi-asset bays)`;
+  } else {
+    auditBtn.classList.add("hidden");
+  }
+
+  // Grain notice
+  const notice = document.getElementById("grainNotice");
+  const hasShift = STATE.production.some(p => p.group || p.emplId);
+  if (STATE.production.length > 0 && !hasShift) {
+    notice.classList.remove("hidden");
+    document.getElementById("grainNoticeText").textContent = STATE.lang === "ID"
+      ? "Mode Grain Harian (V1): Data produksi belum memiliki kolom Shift / NIK. Performa operator diestimasi dari bay penugasan default — unggah Log Produksi per Shift + Absensi Harian untuk akurasi penuh."
+      : "Daily Grain Mode (V1): Production log has no Shift / NIK column yet. Operator metrics are attributed via default bay — upload Shift Production + Daily Attendance for true individual accuracy.";
+  } else {
+    notice.classList.add("hidden");
+  }
+}
+
+function renderKPIs() {
+  const m = calcMetrics(STATE.filteredProd);
+  const bays = new Set(STATE.filteredProd.map(p => p.bay).filter(Boolean)).size;
+
+  document.getElementById("kpiOle").textContent = STATE.filteredProd.length ? `${m.ole.toFixed(1)}%` : "—";
+  document.getElementById("kpiOleSub").textContent = STATE.filteredProd.length
+    ? `${m.util.toFixed(0)}% U × ${m.eff.toFixed(0)}% E × ${m.qual.toFixed(1)}% Q` : "U × E × Q";
+
+  document.getElementById("kpiEff").textContent = STATE.filteredProd.length ? `${m.eff.toFixed(1)}%` : "—";
+  document.getElementById("kpiEffSub").textContent = STATE.filteredProd.length
+    ? `${fmtCompact(m.stdHr)} std / ${fmtCompact(m.green)} hr` : "—";
+
+  document.getElementById("kpiUtil").textContent = STATE.filteredProd.length ? `${m.util.toFixed(1)}%` : "—";
+  document.getElementById("kpiUtilSub").textContent = STATE.filteredProd.length
+    ? `${fmtCompact(m.green)} / ${fmtCompact(m.total)} hr` : "—";
+
+  document.getElementById("kpiScrap").textContent = STATE.filteredProd.length ? `${m.scrapPct.toFixed(2)}%` : "—";
+  document.getElementById("kpiScrapSub").textContent = STATE.filteredProd.length
+    ? `${fmtNum(m.scrap)} reject` : "—";
+
+  document.getElementById("kpiOutHr").textContent = STATE.filteredProd.length ? fmtNum(m.outPerHr, 1) : "—";
+  document.getElementById("kpiOutHrSub").textContent = STATE.filteredProd.length
+    ? `Total: ${fmtCompact(m.out)}` : "—";
+
+  document.getElementById("kpiOps").textContent = `${fmtNum(STATE.filteredOps.length)} / ${fmtNum(bays)}`;
+  document.getElementById("kpiOpsSub").textContent = STATE.filteredProd.length
+    ? `OEE Mesin: ${m.machOee.toFixed(1)}%` : "—";
+}
+
+function destroyChart(key) {
+  if (STATE.charts[key]) { STATE.charts[key].destroy(); delete STATE.charts[key]; }
+}
+
+// Inline Chart.js Plugin: Data Labels on Top of Vertical Bars
+const topBarLabelPlugin = {
+  id: "topBarLabels",
+  afterDatasetsDraw(chart) {
+    const { ctx } = chart;
+    ctx.save();
+    ctx.font = "600 11px Poppins, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    chart.data.datasets.forEach((ds, di) => {
+      const meta = chart.getDatasetMeta(di);
+      if (meta.hidden || meta.type !== "bar") return;
+      meta.data.forEach((bar, i) => {
+        const val = ds.data[i];
+        if (val === null || val === undefined) return;
+        const txt = ds._isPct ? `${Number(val).toFixed(1)}%` : fmtCompact(val);
+        ctx.fillStyle = ds._labelColor || "#334155";
+        ctx.fillText(txt, bar.x, bar.y - 5);
+      });
+    });
+    ctx.restore();
+  }
+};
+
+// Inline Chart.js Plugin: Right-End Labels on Horizontal Color-Hour Bars
+const rightBarLabelPlugin = {
+  id: "rightBarLabels",
+  afterDatasetsDraw(chart) {
+    const { ctx } = chart;
+    const meta = chart.getDatasetMeta(0);
+    const ds = chart.data.datasets[0];
+    if (!meta || !ds) return;
+    const total = ds.data.reduce((a, b) => a + b, 0) || 1;
+    ctx.save();
+    ctx.font = "500 11px Poppins, sans-serif";
+    ctx.fillStyle = "#475569";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    meta.data.forEach((bar, i) => {
+      const v = ds.data[i] || 0;
+      const pct = ((v / total) * 100).toFixed(1);
+      const unit = STATE.lang === "ID" ? "jam" : "hr";
+      ctx.fillText(`${fmtCompact(v)} ${unit} (${pct}%)`, bar.x + 8, bar.y);
+    });
+    ctx.restore();
+  }
+};
+
+function setTrendGranularity(g) {
+  STATE.trendGranularity = g;
+  renderTrendChart();
+}
+
+function renderOverviewCharts() {
+  if (typeof Chart === "undefined") return;
+  renderBuildingChart();
+  renderTrendChart();
+  renderColorHoursChart();
+  renderWorkforceSummary();
+}
+
+// CHART 1: Side-by-Side Clustered Column Chart per Building
+function renderBuildingChart() {
+  destroyChart("building");
+  const byBld = new Map();
+  STATE.filteredProd.forEach(p => {
+    const k = p.bld || "OTHER";
+    if (!byBld.has(k)) byBld.set(k, []);
+    byBld.get(k).push(p);
+  });
+  const labels = [...byBld.keys()].sort();
+  const effData = labels.map(k => Number(calcMetrics(byBld.get(k)).eff.toFixed(1)));
+  const outData = labels.map(k => Math.round(calcMetrics(byBld.get(k)).out));
+  const maxEff = Math.max(10, ...effData) * 1.22;
+  const maxOut = Math.max(100, ...outData) * 1.22;
+
+  STATE.charts.building = new Chart(document.getElementById("chartBuilding"), {
+    type: "bar",
+    data: {
+      labels,
+      datasets: [
+        {
+          label: STATE.lang === "ID" ? "Efisiensi %" : "Efficiency %",
+          data: effData,
+          yAxisID: "yEff",
+          backgroundColor: "#2563EB",
+          borderRadius: 6,
+          barPercentage: 0.72,
+          categoryPercentage: 0.62,
+          _isPct: true,
+          _labelColor: "#1D4ED8"
+        },
+        {
+          label: "Output",
+          data: outData,
+          yAxisID: "yOut",
+          backgroundColor: "#10B981",
+          borderRadius: 6,
+          barPercentage: 0.72,
+          categoryPercentage: 0.62,
+          _isPct: false,
+          _labelColor: "#047857"
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: "top", labels: { boxWidth: 12, font: { family: "Poppins", size: 11 } } },
+        tooltip: {
+          callbacks: {
+            label: ctx => ctx.dataset._isPct
+              ? `${ctx.dataset.label}: ${ctx.parsed.y}%`
+              : `${ctx.dataset.label}: ${fmtNum(ctx.parsed.y)}`
+          }
+        }
+      },
+      scales: {
+        x: { grid: { display: false }, ticks: { font: { family: "Poppins", size: 11, weight: "600" } } },
+        yEff: {
+          position: "left",
+          beginAtZero: true,
+          suggestedMax: maxEff,
+          grid: { color: "#F1F5F9" },
+          ticks: { callback: v => `${Math.round(v)}%`, font: { size: 10 }, color: "#64748B" }
+        },
+        yOut: {
+          position: "right",
+          beginAtZero: true,
+          suggestedMax: maxOut,
+          grid: { drawOnChartArea: false },
+          ticks: { callback: v => fmtCompact(v), font: { size: 10 }, color: "#64748B" }
+        }
+      }
+    },
+    plugins: [topBarLabelPlugin]
+  });
+}
+
+// CHART 2: Granularity-Aware Trend Chart (Auto Weekly when >45 days)
+function renderTrendChart() {
+  destroyChart("trend");
+  const uniqueDates = [...new Set(STATE.filteredProd.map(p => p.date).filter(Boolean))].sort();
+  let gran = STATE.trendGranularity;
+  if (gran === "AUTO") gran = uniqueDates.length > 45 ? "W" : "D";
+
+  ["D", "W", "M"].forEach(k => {
+    const btn = document.getElementById("gran" + k);
+    if (!btn) return;
+    btn.className = k === gran
+      ? "px-2 py-0.5 rounded-md font-semibold bg-white text-slate-900 shadow-xs"
+      : "px-2 py-0.5 rounded-md font-medium text-slate-600 hover:text-slate-900";
+  });
+
+  const bucketKey = dateStr => {
+    if (!dateStr) return "";
+    if (gran === "M") return dateStr.slice(0, 7);
+    if (gran === "W") {
+      const d = new Date(dateStr + "T00:00:00");
+      const day = d.getDay() || 7;
+      d.setDate(d.getDate() - day + 1); // Monday start of week
+      return d.toISOString().slice(0, 10);
+    }
+    return dateStr;
+  };
+
+  const groups = new Map();
+  STATE.filteredProd.forEach(p => {
+    if (!p.date) return;
+    const k = bucketKey(p.date);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(p);
+  });
+
+  const keys = [...groups.keys()].sort();
+  const labels = keys.map(k => gran === "M" ? k : k.slice(5));
+  const effSeries = keys.map(k => Number(calcMetrics(groups.get(k)).eff.toFixed(1)));
+  const outSeries = keys.map(k => Math.round(calcMetrics(groups.get(k)).out));
+
+  STATE.charts.trend = new Chart(document.getElementById("chartTrend"), {
+    data: {
+      labels,
+      datasets: [
+        {
+          type: "line",
+          label: STATE.lang === "ID" ? "Efisiensi %" : "Efficiency %",
+          data: effSeries,
+          yAxisID: "yEff",
+          borderColor: "#2563EB",
+          backgroundColor: "rgba(37, 99, 235, 0.08)",
+          borderWidth: 2.2,
+          tension: 0.32,
+          pointRadius: keys.length > 40 ? 0 : 2.5,
+          pointHoverRadius: 5,
+          fill: false,
+          order: 1
+        },
+        {
+          type: "bar",
+          label: "Output",
+          data: outSeries,
+          yAxisID: "yOut",
+          backgroundColor: "#CBD5E1",
+          hoverBackgroundColor: "#94A3B8",
+          borderRadius: 4,
+          order: 2
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: {
+        legend: { position: "top", labels: { boxWidth: 12, font: { family: "Poppins", size: 11 } } }
+      },
+      scales: {
+        x: {
+          grid: { display: false },
+          ticks: { maxTicksLimit: 8, autoSkip: true, maxRotation: 0, font: { size: 10 }, color: "#64748B" }
+        },
+        yEff: {
+          position: "left",
+          beginAtZero: true,
+          suggestedMax: Math.max(100, ...effSeries) * 1.1,
+          grid: { color: "#F1F5F9" },
+          ticks: { callback: v => `${Math.round(v)}%`, font: { size: 10 }, color: "#64748B" }
+        },
+        yOut: {
+          position: "right",
+          beginAtZero: true,
+          grid: { drawOnChartArea: false },
+          ticks: { callback: v => fmtCompact(v), font: { size: 10 }, color: "#64748B" }
+        }
+      }
+    }
+  });
+}
+
+// CHART 3: Full-Height 8 Color-Hour Horizontal Breakdown
+function renderColorHoursChart() {
+  destroyChart("colors");
+  const totals = COLOR_BUCKETS.map(b => {
+    const sum = STATE.filteredProd.reduce((acc, r) => acc + (r[b.key] || 0), 0);
+    return { ...b, sum };
+  }).sort((a, b) => b.sum - a.sum);
+
+  const maxVal = Math.max(10, ...totals.map(x => x.sum));
+
+  STATE.charts.colors = new Chart(document.getElementById("chartColorHours"), {
+    type: "bar",
+    data: {
+      labels: totals.map(x => STATE.lang === "ID" ? x.labelID : x.labelEN),
+      datasets: [{
+        data: totals.map(x => Number(x.sum.toFixed(1))),
+        backgroundColor: totals.map(x => x.color),
+        borderColor: totals.map(x => x.border),
+        borderWidth: 1,
+        borderRadius: 5,
+        barThickness: 20
+      }]
+    },
+    options: {
+      indexAxis: "y",
+      responsive: true,
+      maintainAspectRatio: false,
+      layout: { padding: { right: 115 } },
+      plugins: { legend: { display: false } },
+      scales: {
+        x: {
+          beginAtZero: true,
+          suggestedMax: maxVal * 1.15,
+          grid: { color: "#F1F5F9" },
+          ticks: { callback: v => fmtCompact(v), font: { size: 10 }, color: "#64748B" }
+        },
+        y: {
+          grid: { display: false },
+          ticks: { font: { family: "Poppins", size: 11 }, color: "#334155" }
+        }
+      }
+    },
+    plugins: [rightBarLabelPlugin]
+  });
+}
+
+function renderWorkforceSummary() {
+  const box = document.getElementById("workforceSummaryBox");
+  if (!STATE.filteredOps.length) {
+    box.innerHTML = `<div class="text-xs text-slate-400 py-8 text-center">${STATE.lang === "ID" ? "Unggah Master Operator untuk melihat komposisi status & skill." : "Upload Operator Master to view status & skill breakdown."}</div>`;
+    return;
+  }
+
+  const opStats = buildOperatorPerformance();
+  const groupBy = fn => {
+    const m = new Map();
+    opStats.forEach(o => {
+      const k = fn(o) || "Unassigned";
+      if (!m.has(k)) m.set(k, { cnt: 0, effSum: 0, effCnt: 0, scrapSum: 0, outSum: 0 });
+      const g = m.get(k);
+      g.cnt++;
+      if (o.hasProd) { g.effSum += o.eff; g.effCnt++; g.scrapSum += o.scrap; g.outSum += o.out; }
+    });
+    return [...m.entries()].sort((a, b) => b[1].cnt - a[1].cnt);
+  };
+
+  const byStatus = groupBy(o => o.status);
+  const bySkill = groupBy(o => o.skill).filter(([k]) => k !== "Unassigned");
+
+  const renderGroup = (title, items) => `
+    <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-400 pt-1">${title}</div>
+    ${items.map(([k, v]) => {
+      const eff = v.effCnt ? (v.effSum / v.effCnt).toFixed(1) + "%" : "—";
+      const scr = (v.outSum + v.scrapSum) > 0 ? ((v.scrapSum / (v.outSum + v.scrapSum)) * 100).toFixed(2) + "%" : "—";
+      return `
+        <div class="flex items-center justify-between p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+          <div>
+            <div class="text-xs font-semibold text-slate-800">${k}</div>
+            <div class="text-[11px] text-slate-500 tnum">${fmtNum(v.cnt)} operator</div>
+          </div>
+          <div class="text-right tnum">
+            <div class="text-xs font-semibold text-blue-600">${eff} Eff</div>
+            <div class="text-[11px] text-slate-500">${scr} Scrap</div>
+          </div>
+        </div>
+      `;
+    }).join("")}
+  `;
+
+  box.innerHTML = renderGroup(STATE.lang === "ID" ? "Status Karyawan" : "Employment Status", byStatus)
+    + (bySkill.length ? renderGroup("Skill Tier", bySkill) : "");
+}
+
+/* ============================================================================
+ * 6. TAB 2: OPERATORS & MACHINES DIAGNOSTICS
+ * ==========================================================================*/
+function buildOperatorPerformance() {
+  const byEmpl = new Map();
+  const byBay = new Map();
+  STATE.filteredProd.forEach(p => {
+    if (p.emplId) {
+      if (!byEmpl.has(p.emplId)) byEmpl.set(p.emplId, []);
+      byEmpl.get(p.emplId).push(p);
+    }
+    if (p.bay) {
+      if (!byBay.has(p.bay)) byBay.set(p.bay, []);
+      byBay.get(p.bay).push(p);
+    }
+  });
+
+  const opsPerBay = new Map();
+  STATE.filteredOps.forEach(o => {
+    if (o.bay) opsPerBay.set(o.bay, (opsPerBay.get(o.bay) || 0) + 1);
+  });
+
+  return STATE.filteredOps.map(o => {
+    let rows = byEmpl.get(o.id);
+    let direct = true;
+    let divisor = 1;
+    if (!rows || !rows.length) {
+      rows = byBay.get(o.bay) || [];
+      direct = false;
+      divisor = Math.max(1, opsPerBay.get(o.bay) || 1);
+    }
+    const m = calcMetrics(rows);
+    return {
+      ...o,
+      hasProd: rows.length > 0,
+      direct,
+      eff: m.eff,
+      util: m.util,
+      scrapPct: m.scrapPct,
+      out: Math.round(m.out / divisor),
+      scrap: Math.round(m.scrap / divisor),
+      green: m.green / divisor
+    };
+  });
+}
+
+function renderOpsTab() {
+  const opStats = buildOperatorPerformance();
+  const q = normStr(document.getElementById("opSearch").value).toLowerCase();
+  const sortMode = document.getElementById("opSort").value;
+
+  let list = opStats.filter(o =>
+    !q || o.id.toLowerCase().includes(q) || o.name.toLowerCase().includes(q) || o.bay.toLowerCase().includes(q) || o.group.toLowerCase().includes(q)
+  );
+
+  list.sort((a, b) => {
+    if (sortMode === "eff_desc") return b.eff - a.eff;
+    if (sortMode === "eff_asc") return a.eff - b.eff;
+    if (sortMode === "scrap_desc") return b.scrapPct - a.scrapPct;
+    return b.out - a.out;
+  });
+
+  const directCnt = list.filter(x => x.direct && x.hasProd).length;
+  document.getElementById("opTableSub").textContent = directCnt > 0
+    ? `${fmtNum(list.length)} operator (${directCnt} atribusi langsung via NIK)`
+    : `${fmtNum(list.length)} operator (atribusi estimasi via default bay)`;
+
+  const tbody = document.getElementById("opTableBody");
+  if (!list.length) {
+    tbody.innerHTML = `<tr><td colspan="9" class="text-center text-slate-400 py-8">Belum ada data operator.</td></tr>`;
+  } else {
+    tbody.innerHTML = list.slice(0, 250).map(o => `
+      <tr class="cursor-pointer" onclick="openOperatorModal('${o.id.replace(/'/g, "\\'")}')">
+        <td class="font-medium tnum">${o.id}</td>
+        <td class="font-semibold text-slate-900">${o.name}</td>
+        <td><span class="px-2 py-0.5 rounded-full text-[11px] font-medium ${o.status.toLowerCase().includes('harian') ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-700'}">${o.status}</span></td>
+        <td class="tnum">${o.bay || '<span class="text-amber-600">—</span>'} <span class="text-slate-400 text-[11px]">${o.bld}</span></td>
+        <td class="tnum">${o.group || "—"}</td>
+        <td>${o.skill ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700">${o.skill}</span>` : '<span class="text-slate-400">—</span>'}</td>
+        <td class="text-right font-semibold tnum ${o.eff >= 80 ? 'text-emerald-600' : (o.eff >= 50 ? 'text-blue-600' : 'text-amber-600')}">${o.hasProd ? o.eff.toFixed(1) + "%" : "—"}</td>
+        <td class="text-right tnum ${o.scrapPct > 2 ? 'text-rose-600 font-semibold' : ''}">${o.hasProd ? o.scrapPct.toFixed(2) + "%" : "—"}</td>
+        <td class="text-right tnum">${o.hasProd ? fmtNum(o.out) : "—"}</td>
+      </tr>
+    `).join("");
+  }
+
+  // Scatter Chart
+  destroyChart("scatter");
+  const pts = opStats.filter(o => o.hasProd).slice(0, 300);
+  if (typeof Chart !== "undefined") {
+    STATE.charts.scatter = new Chart(document.getElementById("chartScatter"), {
+      type: "scatter",
+      data: {
+        datasets: [{
+          label: "Operators",
+          data: pts.map(o => ({ x: Number(o.eff.toFixed(1)), y: Number(o.scrapPct.toFixed(2)), op: o })),
+          backgroundColor: pts.map(o => o.eff >= 80 && o.scrapPct <= 1.5 ? "#10B981" : (o.scrapPct > 2.5 || o.eff < 55 ? "#EF4444" : "#3B82F6")),
+          pointRadius: 5,
+          pointHoverRadius: 7
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        onClick: (evt, elems) => {
+          if (elems.length) {
+            const pt = elems[0].element.$context.raw;
+            if (pt && pt.op) openOperatorModal(pt.op.id);
+          }
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: ctx => {
+                const o = ctx.raw.op;
+                return `${o.name} (${o.bay || "-"}): ${ctx.raw.x}% Eff, ${ctx.raw.y}% Scrap`;
+              }
+            }
+          }
+        },
+        scales: {
+          x: { title: { display: true, text: "Efficiency %", font: { size: 11 } }, grid: { color: "#F1F5F9" } },
+          y: { title: { display: true, text: "Scrap Rate %", font: { size: 11 } }, beginAtZero: true, grid: { color: "#F1F5F9" } }
+        }
+      }
+    });
+  }
+
+  // Machine & Mold Diagnostics Table
+  const byMch = new Map();
+  STATE.filteredProd.forEach(p => {
+    const k = `${p.bay}|${p.machine}`;
+    if (!byMch.has(k)) byMch.set(k, { bay: p.bay, machine: p.machine, name: p.mchName, rows: [] });
+    byMch.get(k).rows.push(p);
+  });
+
+  const mchRows = [...byMch.values()].map(g => {
+    const m = calcMetrics(g.rows);
+    const ctStdArr = g.rows.filter(r => r.ctStd > 0);
+    const ctActArr = g.rows.filter(r => r.ctAct > 0 && r.ctAct < 600);
+    const cvtStdArr = g.rows.filter(r => r.cvtStd > 0);
+    const cvtActArr = g.rows.filter(r => r.cvtAct > 0);
+    const ctStd = ctStdArr.length ? ctStdArr.reduce((a, r) => a + r.ctStd, 0) / ctStdArr.length : 0;
+    const ctAct = ctActArr.length ? ctActArr.reduce((a, r) => a + r.ctAct, 0) / ctActArr.length : 0;
+    const cvtStd = cvtStdArr.length ? cvtStdArr.reduce((a, r) => a + r.cvtStd, 0) / cvtStdArr.length : 0;
+    const cvtAct = cvtActArr.length ? cvtActArr.reduce((a, r) => a + r.cvtAct, 0) / cvtActArr.length : 0;
+    const slowCt = ctStd > 0 && ctAct > ctStd * 1.08;
+    const blockedCvt = cvtStd > 0 && cvtAct < cvtStd * 0.95;
+    return { ...g, ctStd, ctAct, cvtStd, cvtAct, oee: m.machOee, green: m.green, out: m.out, slowCt, blockedCvt };
+  }).sort((a, b) => (b.slowCt + b.blockedCvt) - (a.slowCt + a.blockedCvt) || a.oee - b.oee);
+
+  const mBody = document.getElementById("mchTableBody");
+  if (!mchRows.length) {
+    mBody.innerHTML = `<tr><td colspan="9" class="text-center text-slate-400 py-8">Belum ada data mesin.</td></tr>`;
+  } else {
+    mBody.innerHTML = mchRows.map(m => {
+      const badge = m.blockedCvt && m.slowCt
+        ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700">Slow CT + Cavity Loss</span>`
+        : m.blockedCvt
+          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700">Cavity Blocked</span>`
+          : m.slowCt
+            ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700">Slow Cycle Time</span>`
+            : `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700">Normal</span>`;
+      return `
+        <tr>
+          <td class="font-semibold tnum">${m.bay || "—"}</td>
+          <td class="text-slate-500 tnum">${m.machine}</td>
+          <td class="font-medium text-slate-900">${m.name}</td>
+          <td class="text-right tnum ${m.slowCt ? 'text-rose-600 font-semibold' : ''}">${m.ctStd.toFixed(1)} / ${m.ctAct.toFixed(1)}</td>
+          <td class="text-right tnum ${m.blockedCvt ? 'text-amber-700 font-semibold' : ''}">${m.cvtStd.toFixed(1)} / ${m.cvtAct.toFixed(1)}</td>
+          <td class="text-right font-semibold tnum">${m.oee.toFixed(1)}%</td>
+          <td class="text-right tnum">${fmtNum(m.green, 0)}</td>
+          <td class="text-right tnum">${fmtNum(m.out)}</td>
+          <td>${badge}</td>
+        </tr>
+      `;
+    }).join("");
+  }
+}
+
+function openOperatorModal(opId) {
+  const op = buildOperatorPerformance().find(x => x.id === opId);
+  if (!op) return;
+  document.getElementById("opModalName").textContent = `${op.name} (${op.id})`;
+  document.getElementById("opModalMeta").textContent = `${op.status} · ${op.bld} · Bay ${op.bay || "—"} · Group ${op.group || "—"} · Skill ${op.skill || "—"}`;
+  document.getElementById("opModalBody").innerHTML = `
+    <div class="grid grid-cols-3 gap-2.5">
+      <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+        <div class="text-[10px] text-slate-500 uppercase">Efisiensi %</div>
+        <div class="text-lg font-heading font-bold text-blue-600 tnum mt-0.5">${op.hasProd ? op.eff.toFixed(1) + "%" : "—"}</div>
+      </div>
+      <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+        <div class="text-[10px] text-slate-500 uppercase">Scrap %</div>
+        <div class="text-lg font-heading font-bold text-slate-900 tnum mt-0.5">${op.hasProd ? op.scrapPct.toFixed(2) + "%" : "—"}</div>
+      </div>
+      <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+        <div class="text-[10px] text-slate-500 uppercase">Output</div>
+        <div class="text-lg font-heading font-bold text-slate-900 tnum mt-0.5">${op.hasProd ? fmtNum(op.out) : "—"}</div>
+      </div>
+    </div>
+    <div class="p-3 rounded-lg bg-blue-50/60 border border-blue-100 text-slate-700">
+      <strong>Mode Atribusi:</strong> ${op.direct ? "Atribusi Langsung via NIK di Log Produksi." : "Estimasi Bay Default (karena log produksi belum memiliki kolom NIK/Shift)."}
+    </div>
+  `;
+  document.getElementById("opModal").classList.add("open");
+}
+
+function openAuditModal() {
+  const a = STATE.audit;
+  document.getElementById("auditModalBody").innerHTML = `
+    <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+      <div class="font-bold text-slate-900 mb-1">1. Baris Anomali Dikarantina (${a.quarantined.length} baris)</div>
+      ${a.quarantined.length ? `<ul class="list-disc pl-4 space-y-0.5 tnum">${a.quarantined.slice(0, 15).map(q => `<li>Baris ${q.row} (${q.date}, ${q.machine}): ${q.reason} — TotalHr=${q.totalHr}, Output=${q.output}, Scrap=${q.scrap}</li>`).join("")}</ul>` : '<span class="text-emerald-600">Tidak ada baris korup terdeteksi.</span>'}
+    </div>
+    <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+      <div class="font-bold text-slate-900 mb-1">2. Bay dengan 2+ Mesin Fisik (${a.multiAssetBays.length} bay)</div>
+      ${a.multiAssetBays.length ? `<ul class="list-disc pl-4 space-y-0.5 tnum">${a.multiAssetBays.map(m => `<li><strong>${m.bay}</strong>: ${m.assets.join(", ")}</li>`).join("")}</ul>` : '<span class="text-emerald-600">Semua bay 1-to-1.</span>'}
+    </div>
+    <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+      <div class="font-bold text-slate-900 mb-1">3. Mapping Operator &amp; Bay</div>
+      <p>Operator tanpa kode bay: <strong>${a.blankOpBays}</strong> orang.</p>
+      <p>Nilai non-mesin: <strong>${a.nonMachineOpBays.length ? a.nonMachineOpBays.join(", ") : "Tidak ada"}</strong>.</p>
+      <p>Bay aktif produksi tanpa operator di master HR (${a.unmappedProdBays.length}): <span class="tnum">${a.unmappedProdBays.join(", ") || "Tidak ada"}</span>.</p>
+    </div>
+  `;
+  document.getElementById("auditModal").classList.add("open");
+}
+
+/* ============================================================================
+ * 7. TAB 3: 6-TABLE VARIABLE READINESS CHECKER
+ * ==========================================================================*/
+function getCheckerSchema() {
+  const prod = STATE.production;
+  const ops = STATE.operators;
+  const att = STATE.attendance;
+  const skl = STATE.skills;
+  const col = STATE.colorLegend;
+  const map = STATE.bayMapping;
+
+  const pct = (arr, fn) => arr.length ? Math.round((arr.filter(fn).length / arr.length) * 100) : 0;
+
+  return [
+    {
+      name: "1. Production_Shift_Log",
+      req: true,
+      loaded: prod.length > 0,
+      rows: prod.length,
+      vars: [
+        { label: "Date / Tanggal", fill: pct(prod, r => r.date) },
+        { label: "Machine & Bay Code", fill: pct(prod, r => r.machine && r.bay) },
+        { label: "Shift / Group Code", fill: pct(prod, r => r.group) },
+        { label: "Operator NIK (EMPL.ID)", fill: pct(prod, r => r.emplId) },
+        { label: "Output, Target & Scrap", fill: pct(prod, r => r.output > 0 || r.targetQty > 0) },
+        { label: "Cycle Time & Cavity (Std/Act)", fill: pct(prod, r => r.ctStd > 0 && r.cvtStd > 0) },
+        { label: "8 Color-Hour Buckets", fill: pct(prod, r => r.totalHr > 0) }
+      ]
+    },
+    {
+      name: "2. Operator_Master",
+      req: true,
+      loaded: ops.length > 0,
+      rows: ops.length,
+      vars: [
+        { label: "EMPL.ID / NIK (Unique)", fill: pct(ops, r => r.id) },
+        { label: "Full Name (Nama Karyawan)", fill: pct(ops, r => r.name) },
+        { label: "Status (Outsource / Harian)", fill: pct(ops, r => r.status && r.status !== "Unknown") },
+        { label: "Building (Lokasi)", fill: pct(ops, r => r.bld) },
+        { label: "Shift Group (EEE1N/2N/3N/CN)", fill: pct(ops, r => r.group) },
+        { label: "Default Machine Bay", fill: pct(ops, r => r.bay && /^[A-Z]\d{2,3}$/.test(r.bay)) }
+      ]
+    },
+    {
+      name: "3. Daily_Attendance_Rotation",
+      req: true,
+      loaded: att.length > 0,
+      rows: att.length,
+      vars: [
+        { label: "Date & EMPL.ID", fill: pct(att, r => r.date && r.id) },
+        { label: "Actual Shift / Group", fill: pct(att, r => r.group) },
+        { label: "Paid Hours & Overtime", fill: pct(att, r => r.paidHr > 0) },
+        { label: "Actual Bay / Relief Flag", fill: pct(att, r => r.bay) },
+        { label: "Absence / Leave Status", fill: pct(att, r => r.status) }
+      ]
+    },
+    {
+      name: "4. Skill_Matrix",
+      req: false,
+      loaded: skl.length > 0 || ops.some(o => o.skill),
+      rows: skl.length || ops.filter(o => o.skill).length,
+      vars: [
+        { label: "EMPL.ID / NIK", fill: skl.length ? 100 : pct(ops, o => o.skill) },
+        { label: "Skill Tier (BASIC / MIDDLE / ADVANCE)", fill: skl.length ? pct(skl, s => s.level) : pct(ops, o => o.skill) }
+      ]
+    },
+    {
+      name: "5. Color_Hour_Legend",
+      req: true,
+      loaded: col.length > 0,
+      rows: col.length,
+      vars: [
+        { label: "Color Column Name (8 colors)", fill: col.length >= 8 ? 100 : Math.round((col.length / 8) * 100) },
+        { label: "Operator Controllable Flag (Y/N)", fill: pct(col, c => c.controllable) }
+      ]
+    },
+    {
+      name: "6. Machine_Bay_Mapping",
+      req: false,
+      loaded: map.length > 0,
+      rows: map.length,
+      vars: [
+        { label: "Bay Code → Asset ID (Resolve G20/H02/J15/Q15)", fill: pct(map, m => m.bay && m.asset) },
+        { label: "Active / Replaced Flag", fill: pct(map, m => m.active) }
+      ]
+    }
+  ];
+}
+
+function renderDataChecker() {
+  const schema = getCheckerSchema();
+  const readyTables = schema.filter(s => s.loaded).length;
+  document.getElementById("checkerBadge").textContent = `${readyTables}/6`;
+
+  const allVars = schema.flatMap(s => s.vars);
+  const vOk = allVars.filter(v => v.fill >= 95).length;
+  const vWarn = allVars.filter(v => v.fill > 0 && v.fill < 95).length;
+  const vMiss = allVars.filter(v => v.fill === 0).length;
+
+  document.getElementById("checkerSummaryCards").innerHTML = `
+    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+      <div class="text-[11px] text-slate-500">Tabel Terisi</div>
+      <div class="text-xl font-heading font-bold text-slate-900 tnum mt-0.5">${readyTables} / 6</div>
+    </div>
+    <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+      <div class="text-[11px] text-emerald-700 font-medium">✓ Variabel Lengkap</div>
+      <div class="text-xl font-heading font-bold text-emerald-700 tnum mt-0.5">${vOk}</div>
+    </div>
+    <div class="p-3 rounded-xl bg-amber-50 border border-amber-200">
+      <div class="text-[11px] text-amber-800 font-medium">! Parsial / Perlu Cek</div>
+      <div class="text-xl font-heading font-bold text-amber-700 tnum mt-0.5">${vWarn}</div>
+    </div>
+    <div class="p-3 rounded-xl bg-rose-50 border border-rose-200">
+      <div class="text-[11px] text-rose-700 font-medium">✕ Belum Ada</div>
+      <div class="text-xl font-heading font-bold text-rose-700 tnum mt-0.5">${vMiss}</div>
+    </div>
+  `;
+
+  document.getElementById("checkerTablesContainer").innerHTML = schema.map(tbl => {
+    const tblBadge = tbl.loaded
+      ? (tbl.vars.every(v => v.fill >= 95)
+        ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700">✓ Lengkap (${fmtNum(tbl.rows)})</span>`
+        : `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700">! Parsial (${fmtNum(tbl.rows)})</span>`)
+      : `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700">✕ Belum Ada</span>`;
+
+    return `
+      <div class="card p-4">
+        <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <div class="font-heading font-bold text-sm text-slate-900">${tbl.name}</div>
+          ${tblBadge}
+        </div>
+        <div class="mt-3 space-y-2">
+          ${tbl.vars.map(v => {
+            const icon = v.fill >= 95
+              ? `<span class="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 inline-flex items-center justify-center font-bold text-[11px]">✓</span>`
+              : v.fill > 0
+                ? `<span class="w-5 h-5 rounded-full bg-amber-100 text-amber-700 inline-flex items-center justify-center font-bold text-[11px]">!</span>`
+                : `<span class="w-5 h-5 rounded-full bg-rose-100 text-rose-700 inline-flex items-center justify-center font-bold text-[11px]">✕</span>`;
+            const barColor = v.fill >= 95 ? "bg-emerald-500" : (v.fill > 0 ? "bg-amber-500" : "bg-rose-300");
+            return `
+              <div class="flex items-center justify-between gap-3 text-xs">
+                <div class="flex items-center gap-2 min-w-0">
+                  ${icon}
+                  <span class="truncate text-slate-700">${v.label}</span>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <div class="w-16 h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                    <div class="h-full ${barColor}" style="width:${v.fill}%"></div>
+                  </div>
+                  <span class="w-8 text-right text-[11px] font-semibold tnum text-slate-600">${v.fill}%</span>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  document.getElementById("rawColsContent").innerHTML = STATE.filesMeta.length
+    ? STATE.filesMeta.map(f => `
+      <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+        <div class="font-semibold text-slate-800">${f.name} <span class="text-slate-400">[${f.type}]</span></div>
+        <div class="mt-1 flex flex-wrap gap-1">${f.cols.map(c => `<span class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px]">${c}</span>`).join("")}</div>
+      </div>
+    `).join("")
+    : `<span class="text-slate-400">Belum ada file yang diunggah.</span>`;
+}
+
+/* ============================================================================
+ * 8. TAB 4: 6-SHEET EXCEL TEMPLATE BUILDER
+ * ==========================================================================*/
+const TEMPLATES = {
+  Production_Shift_Log: {
+    descID: "Log produksi per Tanggal + Shift + Mesin + NIK Operator (pengganti rekap 24 jam harian).",
+    descEN: "Shift-level production log per Date + Shift + Machine + Operator NIK.",
+    cols: [
+      { std: "Date", bi: "Date / Tanggal" }, { std: "Group", bi: "Group / Shift" }, { std: "EMPL.ID", bi: "EMPL.ID / NIK" },
+      { std: "Machine", bi: "Machine / ID Aset" }, { std: "MchName", bi: "MchName / Nama Mesin" }, { std: "Building", bi: "Building / Gedung" },
+      { std: "CvtStd", bi: "CvtStd / Cavity Std" }, { std: "Cvt Act", bi: "Cvt Act / Cavity Akt" },
+      { std: "CTStd", bi: "CTStd / CT Std (s)" }, { std: "CT Act", bi: "CT Act / CT Akt (s)" },
+      { std: "Target Qty", bi: "Target Qty" }, { std: "Output", bi: "Output" }, { std: "Scrap", bi: "Scrap / Reject" },
+      { std: "Setup_Minutes", bi: "Setup_Minutes / Menit Setup" },
+      { std: "GreenHour", bi: "GreenHour" }, { std: "OrangeHour", bi: "OrangeHour" }, { std: "GreyHour", bi: "GreyHour" },
+      { std: "WhiteHour", bi: "WhiteHour" }, { std: "BlueHour", bi: "BlueHour" }, { std: "RedHour", bi: "RedHour" },
+      { std: "PurpleHour", bi: "PurpleHour" }, { std: "YellowHour", bi: "YellowHour" }, { std: "TotalHour", bi: "TotalHour" }
+    ],
+    sample: [
+      ["2026-08-26","EEE1N","0020002","HT360001","INJ G01 HAITIAN 360T","GD. G-H",8,8,34,34.5,280,275,2,18,7.1,0.3,0.2,0,0,0.2,0,0.2,8],
+      ["2026-08-26","EEE2N","K005230B","HT360001","INJ G01 HAITIAN 360T","GD. G-H",8,6,34,39.2,280,210,5,25,6.5,0.4,0.3,0,0,0.5,0.3,0,8]
+    ]
+  },
+  Operator_Master: {
+    descID: "Master karyawan operator injection lengkap dengan status, gedung, grup shift, dan default bay.",
+    descEN: "Operator master table with employment status, building, shift group, and default machine bay.",
+    cols: [
+      { std: "EMPL.ID", bi: "EMPL.ID / NIK" }, { std: "Nama Karyawan", bi: "Nama Karyawan / Full Name" },
+      { std: "Status Karyawan", bi: "Status Karyawan / Status" }, { std: "Lokasi", bi: "Lokasi / Building" },
+      { std: "Jabatan", bi: "Jabatan / Title" }, { std: "Machine", bi: "Machine / Bay Default" },
+      { std: "Group", bi: "Group / Shift" }, { std: "Join Period (year)", bi: "Masa Kerja (Thn)" }
+    ],
+    sample: [
+      ["0020002","UMI FATEKAH","Harian","GD. G-H","INJ.OPR","H07","EEECN",33],
+      ["K005230B","TRI MUJI LESTARI","Outsource","GD. G-H","INJ.OPR","G01","EEE2N",2]
+    ]
+  },
+  Daily_Attendance_Rotation: {
+    descID: "Log absensi harian HR, jam dibayar (Paid Hours), lembur, dan mutasi bay/relief harian.",
+    descEN: "Daily HR attendance log, paid hours, overtime, absence flags, and machine rotation/relief.",
+    cols: [
+      { std: "Date", bi: "Date / Tanggal" }, { std: "EMPL.ID", bi: "EMPL.ID / NIK" }, { std: "Group", bi: "Group / Shift" },
+      { std: "Clock_In", bi: "Clock_In / Masuk" }, { std: "Clock_Out", bi: "Clock_Out / Pulang" },
+      { std: "Paid_Hours", bi: "Paid_Hours / Jam Dibayar" }, { std: "Overtime_Hours", bi: "Overtime_Hours / Lembur" },
+      { std: "Attendance_Status", bi: "Attendance_Status / Kehadiran" }, { std: "Actual_Bay", bi: "Actual_Bay / Bay Aktual" }
+    ],
+    sample: [
+      ["2026-08-26","0020002","EEECN","14:00","22:00",8,0,"Present","H07"],
+      ["2026-08-26","K005230B","EEE2N","06:00","16:00",8,2,"Present","G01"]
+    ]
+  },
+  Skill_Matrix: {
+    descID: "Hasil assessment level kompetensi operator (BASIC, MIDDLE, ADVANCE).",
+    descEN: "Operator competency assessment tiers (BASIC, MIDDLE, ADVANCE).",
+    cols: [
+      { std: "EMPL.ID", bi: "EMPL.ID / NIK" }, { std: "Nama Karyawan", bi: "Nama Karyawan / Name" },
+      { std: "Skill_Tier", bi: "Skill_Tier / Level" }, { std: "Certified_Machines", bi: "Certified_Machines / Mesin" }
+    ],
+    sample: [
+      ["0020002","UMI FATEKAH","ADVANCE","H07, H08, G01"],
+      ["K005230B","TRI MUJI LESTARI","BASIC","G01"]
+    ]
+  },
+  Color_Hour_Legend: {
+    descID: "Kamus definisi 8 kategori jam warna MES untuk memisahkan kendali operator vs kerusakan mesin.",
+    descEN: "Legend defining the 8 MES color-hour buckets to separate operator vs machine downtime.",
+    cols: [
+      { std: "Color_Column", bi: "Color_Column / Kolom Warna" }, { std: "Meaning", bi: "Meaning / Arti" },
+      { std: "Category", bi: "Category / Kategori" }, { std: "Operator_Controllable", bi: "Operator_Controllable (Y/N)" }
+    ],
+    sample: [
+      ["GreenHour","Running Production","Productive","Y"],
+      ["OrangeHour","Mold / Color Changeover","Setup","Y"],
+      ["GreyHour","Planned Stop / No Order","Scheduled Stop","N"],
+      ["WhiteHour","No Production Plan","Unscheduled","N"],
+      ["RedHour","Machine Mechanical Breakdown","Machine Downtime","N"],
+      ["PurpleHour","Mold Repair / Process Issue","Mold Downtime","N"],
+      ["YellowHour","Waiting Material / Operator","Loss","Y"],
+      ["BlueHour","QC Inspection / Trial","Support","N"]
+    ]
+  },
+  Machine_Bay_Mapping: {
+    descID: "Tabel konfirmasi 1-to-1 untuk bay yang pernah berganti mesin fisik (G20, H02, J15, Q15).",
+    descEN: "1-to-1 mapping table resolving bays linked to multiple physical machine IDs (G20, H02, J15, Q15).",
+    cols: [
+      { std: "Bay_Code", bi: "Bay_Code / Kode Bay" }, { std: "Asset_ID", bi: "Asset_ID / ID Mesin" },
+      { std: "Machine_Name", bi: "Machine_Name / Nama Mesin" }, { std: "Status", bi: "Status (Active/Replaced)" }
+    ],
+    sample: [
+      ["G20","HT200001","INJ G20 HAITIAN 260T","Active"],
+      ["G20","JW220005","INJ G20 JSW 220T","Replaced"],
+      ["H02","HT320002","INJ H02 HAITIAN 320T","Active"]
+    ]
+  }
+};
+
+function renderTemplateControls() {
+  const listEl = document.getElementById("tplSheetList");
+  const selEl = document.getElementById("tplPreviewSelect");
+  const prevVal = selEl.value || "Production_Shift_Log";
+
+  listEl.innerHTML = Object.keys(TEMPLATES).map(k => `
+    <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+      <input type="checkbox" ${STATE.tplSelectedSheets.has(k) ? "checked" : ""}
+             onchange="if(this.checked)STATE.tplSelectedSheets.add('${k}');else STATE.tplSelectedSheets.delete('${k}');"
+             class="rounded border-slate-300 text-blue-600" />
+      <span>${k}</span>
+    </label>
+  `).join("");
+
+  selEl.innerHTML = Object.keys(TEMPLATES).map(k => `<option value="${k}" ${k === prevVal ? "selected" : ""}>${k}</option>`).join("");
+}
+
+function getTemplateAoA(sheetKey) {
+  const tpl = TEMPLATES[sheetKey];
+  const hMode = document.getElementById("tplHeaderMode").value;
+  const rMode = document.getElementById("tplRowMode").value;
+  const header = tpl.cols.map(c => hMode === "BI" ? c.bi : c.std);
+  if (rMode === "BLANK") return [header];
+  if (rMode === "PREFILL") {
+    if (sheetKey === "Operator_Master" && STATE.operators.length) {
+      return [header, ...STATE.operators.slice(0, 500).map(o => [o.id, o.name, o.status, o.bld, o.title, o.bay, o.group, o.tenureY])];
+    }
+    if (sheetKey === "Machine_Bay_Mapping" && STATE.audit.multiAssetBays.length) {
+      const rows = [];
+      STATE.audit.multiAssetBays.forEach(m => m.assets.forEach((a, i) => rows.push([m.bay, a, "", i === 0 ? "Active" : "Verify"])));
+      return [header, ...rows];
+    }
+  }
+  return [header, ...tpl.sample];
+}
+
+function renderTemplatePreview() {
+  const key = document.getElementById("tplPreviewSelect").value || "Production_Shift_Log";
+  const tpl = TEMPLATES[key];
+  document.getElementById("tplPreviewDesc").textContent = STATE.lang === "ID" ? tpl.descID : tpl.descEN;
+  const aoa = getTemplateAoA(key);
+  const tbl = document.getElementById("tplPreviewTable");
+  tbl.innerHTML = `
+    <thead><tr>${aoa[0].map(h => `<th>${h}</th>`).join("")}</tr></thead>
+    <tbody>${aoa.slice(1, 15).map(r => `<tr>${r.map(c => `<td class="tnum whitespace-nowrap">${c ?? ""}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${aoa[0].length}" class="text-center text-slate-400 py-6">Template kosong (header saja)</td></tr>`}</tbody>
+  `;
+}
+
+function downloadSingleTemplate() {
+  if (typeof XLSX === "undefined") { showToast("SheetJS belum siap.", true); return; }
+  const key = document.getElementById("tplPreviewSelect").value || "Production_Shift_Log";
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet(getTemplateAoA(key));
+  XLSX.utils.book_append_sheet(wb, ws, key.slice(0, 31));
+  XLSX.writeFile(wb, `Template_${key}.xlsx`);
+  showToast(`Template_${key}.xlsx diunduh.`);
+}
+
+function downloadAllTemplates() {
+  if (typeof XLSX === "undefined") { showToast("SheetJS belum siap.", true); return; }
+  const wb = XLSX.utils.book_new();
+  const readme = [
+    ["Labour Performance Monitor Internal — Panduan Template"],
+    ["Sheet", "Deskripsi"],
+    ...Object.entries(TEMPLATES).map(([k, v]) => [k, STATE.lang === "ID" ? v.descID : v.descEN])
+  ];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(readme), "README_Panduan");
+  STATE.tplSelectedSheets.forEach(k => {
+    if (TEMPLATES[k]) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(getTemplateAoA(k)), k.slice(0, 31));
+  });
+  XLSX.writeFile(wb, "Labour_Monitor_All_Templates.xlsx");
+  showToast("Labour_Monitor_All_Templates.xlsx berhasil diunduh.");
+}
+
+/* ============================================================================
+ * 9. INDEXEDDB LOCAL PERSISTENCE + GITHUB /data + SUPABASE COMPACT_V2 CHUNKED
+ * ==========================================================================*/
+function openIDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = e => { e.target.result.createObjectStore(IDB_STORE); };
+    req.onsuccess = e => resolve(e.target.result);
+    req.onerror = e => reject(e.target.error);
+  });
+}
+
+async function saveToIndexedDB() {
+  try {
+    const db = await openIDB();
+    const tx = db.transaction(IDB_STORE, "readwrite");
+    tx.objectStore(IDB_STORE).put({
+      savedAt: new Date().toLocaleString("id-ID"),
+      filesMeta: STATE.filesMeta,
+      production: STATE.production,
+      operators: STATE.operators,
+      attendance: STATE.attendance,
+      skills: STATE.skills,
+      colorLegend: STATE.colorLegend,
+      bayMapping: STATE.bayMapping,
+      audit: STATE.audit
+    }, "latest");
+  } catch (e) { console.warn("IDB save failed:", e); }
+}
+
+async function loadFromIndexedDB() {
+  try {
+    const db = await openIDB();
+    return await new Promise(resolve => {
+      const tx = db.transaction(IDB_STORE, "readonly");
+      const req = tx.objectStore(IDB_STORE).get("latest");
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch (e) { return null; }
+}
+
+async function clearLocalCache() {
+  try {
+    const db = await openIDB();
+    const tx = db.transaction(IDB_STORE, "readwrite");
+    tx.objectStore(IDB_STORE).delete("latest");
+    showToast("Cache lokal browser dihapus.");
+    updateSyncIndicators();
+  } catch (e) {}
+}
+
+function clearAllData() {
+  STATE.filesMeta = [];
+  STATE.production = [];
+  STATE.operators = [];
+  STATE.attendance = [];
+  STATE.skills = [];
+  STATE.colorLegend = [];
+  STATE.bayMapping = [];
+  STATE.filteredProd = [];
+  STATE.filteredOps = [];
+  STATE.sourceMode = "EMPTY";
+  clearLocalCache();
+  populateFilterDropdowns(false);
+  renderAll();
+  updateSyncIndicators();
+}
+
+// GitHub ./data/manifest.json Loader & Generator
+async function loadFromGitHubData(notify = false) {
+  try {
+    const res = await fetch("./data/manifest.json?t=" + Date.now());
+    if (!res.ok) { if (notify) showToast("Folder ./data/manifest.json belum ditemukan di repo.", true); return false; }
+    const manifest = await res.json();
+    const list = Array.isArray(manifest.files) ? manifest.files : [];
+    if (!list.length) return false;
+    const fetchedFiles = [];
+    for (const f of list) {
+      const r = await fetch(`./data/${encodeURIComponent(f)}?t=${Date.now()}`);
+      if (!r.ok) continue;
+      const blob = await r.blob();
+      fetchedFiles.push(new File([blob], f));
+    }
+    if (fetchedFiles.length) {
+      await handleFiles(fetchedFiles);
+      STATE.sourceMode = "GITHUB";
+      updateSyncIndicators();
+      document.getElementById("ghStatusBadge").textContent = "Aktif";
+      document.getElementById("ghStatusBadge").className = "px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700";
+      return true;
+    }
+  } catch (e) { if (notify) showToast("Gagal memuat ./data/manifest.json", true); }
+  return false;
+}
+
+function downloadManifestJson() {
+  const names = [...new Set(STATE.filesMeta.map(f => f.name.replace(/\s*\(.*\)$/, "")))];
+  const payload = { updatedAt: new Date().toISOString(), files: names.length ? names : ["Data Produksi YTD 25 ag.xlsx", "DATA OPERATOR INJECTION.xls"] };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "manifest.json";
+  a.click();
+  showToast("manifest.json diunduh. Upload bersama file Excel ke folder /data/ GitHub.");
+}
+
+// Supabase URL Sanitizer & Compact Dictionary-Packed v2 Engine
+function sanitizeSupabaseUrl(raw) {
+  let u = normStr(raw).replace(/\/+$/, "");
+  u = u.replace(/\/rest\/v1.*$/i, "").replace(/\/+$/, "");
+  return u;
+}
+
+function getSupabaseConfig() {
+  const url = sanitizeSupabaseUrl(localStorage.getItem("lm_sb_url") || DEFAULT_SUPABASE_URL);
+  const key = normStr(localStorage.getItem("lm_sb_key") || DEFAULT_SUPABASE_KEY);
+  return { url, key };
+}
+
+function sbHeaders(key) {
+  const h = { "apikey": key, "Content-Type": "application/json", "Prefer": "resolution=merge-duplicates" };
+  if (key.startsWith("eyJ")) h["Authorization"] = `Bearer ${key}`;
+  return h;
+}
+
+function packCompactV2() {
+  const dict = { dates: [], machines: [], bays: [], blds: [], mchNames: [], groups: [], empls: [], statuses: [], skills: [] };
+  const idxOf = (arr, val) => {
+    const v = val || "";
+    let i = arr.indexOf(v);
+    if (i === -1) { i = arr.length; arr.push(v); }
+    return i;
+  };
+  const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+
+  const prodTuples = STATE.production.map(p => [
+    idxOf(dict.dates, p.date), idxOf(dict.machines, p.machine), idxOf(dict.bays, p.bay),
+    idxOf(dict.blds, p.bld), idxOf(dict.mchNames, p.mchName), idxOf(dict.groups, p.group),
+    idxOf(dict.empls, p.emplId), r2(p.targetQty), r2(p.output), r2(p.scrap),
+    r2(p.cvtStd), r2(p.cvtAct), r2(p.ctStd), r2(p.ctAct),
+    r2(p.green), r2(p.orange), r2(p.grey), r2(p.white),
+    r2(p.blue), r2(p.red), r2(p.purple), r2(p.yellow),
+    r2(p.totalHr), r2(p.timeB), r2(p.stdHr), r2(p.oeePct), r2(p.setupMin)
+  ]);
+
+  const opTuples = STATE.operators.map(o => [
+    o.id, o.name, idxOf(dict.statuses, o.status), idxOf(dict.bays, o.bay),
+    idxOf(dict.blds, o.bld), idxOf(dict.groups, o.group), o.title, o.tenureY, idxOf(dict.skills, o.skill)
+  ]);
+
+  return { dict, prodTuples, opTuples };
+}
+
+function unpackCompactV2(manifestPayload, chunkArrays) {
+  const d = manifestPayload.dict;
+  STATE.filesMeta = manifestPayload.filesMeta || [];
+  STATE.attendance = manifestPayload.attendance || [];
+  STATE.skills = manifestPayload.skills || [];
+  STATE.colorLegend = manifestPayload.colorLegend || [];
+  STATE.bayMapping = manifestPayload.bayMapping || [];
+  STATE.audit = manifestPayload.audit || STATE.audit;
+
+  STATE.operators = (manifestPayload.opTuples || []).map(t => ({
+    id: t[0], name: t[1], status: d.statuses[t[2]] || "", bay: d.bays[t[3]] || "",
+    bld: d.blds[t[4]] || "", group: d.groups[t[5]] || "", title: t[6] || "", tenureY: t[7] || 0, skill: d.skills[t[8]] || ""
+  }));
+
+  const allProd = [];
+  chunkArrays.forEach(arr => {
+    (arr || []).forEach(t => {
+      allProd.push({
+        date: d.dates[t[0]] || "", machine: d.machines[t[1]] || "", bay: d.bays[t[2]] || "",
+        bld: d.blds[t[3]] || "", mchName: d.mchNames[t[4]] || "", group: d.groups[t[5]] || "",
+        emplId: d.empls[t[6]] || "", targetQty: t[7], output: t[8], scrap: t[9],
+        cvtStd: t[10], cvtAct: t[11], ctStd: t[12], ctAct: t[13],
+        green: t[14], orange: t[15], grey: t[16], white: t[17],
+        blue: t[18], red: t[19], purple: t[20], yellow: t[21],
+        totalHr: t[22], timeB: t[23], stdHr: t[24], oeePct: t[25], setupMin: t[26]
+      });
+    });
+  });
+  STATE.production = allProd;
+}
+
+async function publishToSupabase() {
+  const url = sanitizeSupabaseUrl(document.getElementById("sbUrlInput").value);
+  const key = normStr(document.getElementById("sbKeyInput").value);
+  const pin = normStr(document.getElementById("sbPinInput").value);
+  if (pin !== ADMIN_PIN) { showToast("Admin PIN salah (default: 9999).", true); return; }
+  if (!url || !key) { showToast("Isi Supabase URL dan Publishable/Anon Key terlebih dahulu.", true); return; }
+  if (!STATE.production.length && !STATE.operators.length) { showToast("Belum ada data untuk dipublikasikan.", true); return; }
+
+  localStorage.setItem("lm_sb_url", url);
+  localStorage.setItem("lm_sb_key", key);
+  document.getElementById("sbUrlInput").value = url;
+
+  const btn = document.getElementById("btnPublishSb");
+  const origTxt = btn.textContent;
+  btn.disabled = true;
+
+  try {
+    const { dict, prodTuples, opTuples } = packCompactV2();
+    const totalChunks = Math.max(1, Math.ceil(prodTuples.length / SB_CHUNK_SIZE));
+
+    for (let i = 0; i < totalChunks; i++) {
+      btn.textContent = `Mengunggah bagian ${i + 1}/${totalChunks + 1}...`;
+      const slice = prodTuples.slice(i * SB_CHUNK_SIZE, (i + 1) * SB_CHUNK_SIZE);
+      const res = await fetch(`${url}/rest/v1/labour_snapshots?on_conflict=id`, {
+        method: "POST",
+        headers: sbHeaders(key),
+        body: JSON.stringify({ id: `default_chunk_${i}`, payload: { rows: slice }, updated_at: new Date().toISOString() })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
+    }
+
+    btn.textContent = `Menyimpan manifest (${totalChunks + 1}/${totalChunks + 1})...`;
+    const manifestPayload = {
+      format: "compact_v2",
+      chunkCount: totalChunks,
+      dict,
+      opTuples,
+      filesMeta: STATE.filesMeta,
+      attendance: STATE.attendance,
+      skills: STATE.skills,
+      colorLegend: STATE.colorLegend,
+      bayMapping: STATE.bayMapping,
+      audit: STATE.audit
+    };
+    const mRes = await fetch(`${url}/rest/v1/labour_snapshots?on_conflict=id`, {
+      method: "POST",
+      headers: sbHeaders(key),
+      body: JSON.stringify({ id: "default_manifest", payload: manifestPayload, updated_at: new Date().toISOString() })
+    });
+    if (!mRes.ok) throw new Error(`HTTP ${mRes.status}: ${await mRes.text()}`);
+
+    STATE.sourceMode = "SUPABASE";
+    updateSyncIndicators();
+    showToast(`Berhasil publikasikan ${fmtNum(STATE.production.length)} baris ke Supabase (${totalChunks} bagian)!`);
+  } catch (err) {
+    console.error(err);
+    showToast(`Publish error: ${err.message.slice(0, 140)}`, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origTxt;
+  }
+}
+
+async function pullFromSupabase(notify = false) {
+  const { url, key } = getSupabaseConfig();
+  if (!url || !key) return false;
+  try {
+    const res = await fetch(`${url}/rest/v1/labour_snapshots?id=eq.default_manifest&select=payload,updated_at`, { headers: sbHeaders(key) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rows = await res.json();
+    if (!rows.length || !rows[0].payload) {
+      if (notify) showToast("Belum ada snapshot live di Supabase.");
+      return false;
+    }
+    const mf = rows[0].payload;
+    if (mf.format === "compact_v2") {
+      const count = mf.chunkCount || 0;
+      const chunkReqs = Array.from({ length: count }, (_, i) =>
+        fetch(`${url}/rest/v1/labour_snapshots?id=eq.default_chunk_${i}&select=payload`, { headers: sbHeaders(key) })
+          .then(r => r.json())
+          .then(d => (d[0] && d[0].payload && d[0].payload.rows) || [])
+      );
+      const chunks = await Promise.all(chunkReqs);
+      unpackCompactV2(mf, chunks);
+      STATE.sourceMode = "SUPABASE";
+      recomputeHygiene();
+      populateFilterDropdowns(false);
+      applyFilters();
+      await saveToIndexedDB();
+      updateSyncIndicators();
+      if (notify) showToast(`Berhasil menarik ${fmtNum(STATE.production.length)} baris live dari Supabase!`);
+      return true;
+    }
+  } catch (err) {
+    console.warn("Supabase pull skipped:", err);
+    if (notify) showToast(`Gagal menarik dari Supabase: ${err.message}`, true);
+  }
+  return false;
+}
+
+async function saveAndPullSupabase() {
+  const url = sanitizeSupabaseUrl(document.getElementById("sbUrlInput").value);
+  const key = normStr(document.getElementById("sbKeyInput").value);
+  localStorage.setItem("lm_sb_url", url);
+  localStorage.setItem("lm_sb_key", key);
+  document.getElementById("sbUrlInput").value = url;
+  updateSyncIndicators();
+  await pullFromSupabase(true);
+}
+
+function copySupabaseSql() {
+  const sql = `CREATE TABLE IF NOT EXISTS public.labour_snapshots (\n  id TEXT PRIMARY KEY,\n  payload JSONB NOT NULL,\n  updated_at TIMESTAMPTZ DEFAULT NOW()\n);\nALTER TABLE public.labour_snapshots ENABLE ROW LEVEL SECURITY;\nCREATE POLICY "Public read" ON public.labour_snapshots FOR SELECT USING (true);\nCREATE POLICY "Public insert" ON public.labour_snapshots FOR INSERT WITH CHECK (true);\nCREATE POLICY "Public update" ON public.labour_snapshots FOR UPDATE USING (true);`;
+  navigator.clipboard.writeText(sql).then(() => showToast("SQL setup tabel labour_snapshots disalin!"));
+}
+
+async function openSyncModal() {
+  const { url, key } = getSupabaseConfig();
+  document.getElementById("sbUrlInput").value = url;
+  document.getElementById("sbKeyInput").value = key;
+  const cached = await loadFromIndexedDB();
+  document.getElementById("idbStatusBadge").textContent = cached ? "Tersimpan" : "Kosong";
+  document.getElementById("idbStatusBadge").className = cached
+    ? "px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700"
+    : "px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-600";
+  document.getElementById("idbLastSaved").textContent = cached ? cached.savedAt : "—";
+  document.getElementById("idbProdCount").textContent = fmtNum(STATE.production.length);
+  document.getElementById("idbOpCount").textContent = `${fmtNum(STATE.operators.length)} / ${fmtNum(STATE.attendance.length)}`;
+
+  const sbBadge = document.getElementById("sbStatusBadge");
+  sbBadge.textContent = (url && key) ? "Terkonfigurasi" : "Belum Diatur";
+  sbBadge.className = (url && key)
+    ? "px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-700"
+    : "px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-600";
+
+  document.getElementById("syncModal").classList.add("open");
+}
+
+function closeSyncModal() { document.getElementById("syncModal").classList.remove("open"); }
+
+function updateSyncIndicators() {
+  const dot = document.getElementById("syncDot");
+  const lbl = document.getElementById("syncLabel");
+  if (STATE.sourceMode === "SUPABASE") { dot.className = "w-2 h-2 rounded-full bg-emerald-500"; lbl.textContent = "Live Cloud"; }
+  else if (STATE.sourceMode === "GITHUB") { dot.className = "w-2 h-2 rounded-full bg-emerald-500"; lbl.textContent = "GitHub /data"; }
+  else if (STATE.sourceMode === "LOCAL") { dot.className = "w-2 h-2 rounded-full bg-blue-500"; lbl.textContent = "Cache Lokal"; }
+  else if (STATE.sourceMode === "DEMO") { dot.className = "w-2 h-2 rounded-full bg-amber-500"; lbl.textContent = "Simulasi"; }
+  else { dot.className = "w-2 h-2 rounded-full bg-slate-400"; lbl.textContent = "Kosong"; }
+}
+
+/* ============================================================================
+ * 10. SAMPLE DEMO GENERATOR
+ * ==========================================================================*/
+function loadSampleDemo() {
+  const blds = ["GD. G-H", "GD. J-Q", "GD. R-S"];
+  const groups = ["EEE1N", "EEE2N", "EEE3N", "EEECN"];
+  const skills = ["BASIC", "MIDDLE", "ADVANCE"];
+  const ops = [];
+  for (let i = 1; i <= 36; i++) {
+    const bld = blds[i % 3];
+    const pfx = bld === "GD. G-H" ? "G" : (bld === "GD. J-Q" ? "J" : "R");
+    const bay = `${pfx}${String((i % 6) + 1).padStart(2, "0")}`;
+    ops.push({
+      id: i % 2 === 0 ? `0020${100 + i}` : `K005${200 + i}B`,
+      name: `OPERATOR ${String(i).padStart(2, "0")}`,
+      status: i % 3 === 0 ? "Harian" : "Outsource",
+      bay, bld, group: groups[i % 4], title: "INJ.OPR", tenureY: (i % 12) + 1, skill: skills[i % 3]
+    });
+  }
+  const prod = [];
+  const start = new Date("2026-07-01T00:00:00");
+  for (let d = 0; d < 56; d++) {
+    const dt = new Date(start.getTime() + d * 86400000).toISOString().slice(0, 10);
+    ops.slice(0, 18).forEach(op => {
+      const green = 6.2 + (Math.random() * 1.4);
+      const orange = 0.2 + Math.random() * 0.5;
+      const red = Math.random() < 0.2 ? Math.random() * 0.6 : 0;
+      const grey = Math.max(0, 8 - green - orange - red);
+      const effFactor = op.skill === "ADVANCE" ? 0.92 : (op.skill === "MIDDLE" ? 0.84 : 0.74);
+      const target = 280;
+      const out = Math.round(target * (green / 8) * (effFactor + Math.random() * 0.1));
+      const scrap = Math.round(out * (op.skill === "BASIC" ? 0.025 : 0.008));
+      const stdHr = (out / target) * 8;
+      prod.push({
+        date: dt, machine: `HT360${op.bay}`, bay: op.bay, bld: op.bld, mchName: `INJ ${op.bay} HAITIAN 360T`,
+        group: op.group, emplId: op.id, targetQty: target, output: out, scrap,
+        cvtStd: 8, cvtAct: op.bay === "G02" ? 6 : 8, ctStd: 34, ctAct: op.bay === "J03" ? 39.5 : 34.8,
+        green, orange, grey, white: 0.1, blue: 0.05, red, purple: 0.15, yellow: 0.05,
+        totalHr: 8, timeB: 8, stdHr, oeePct: Math.min(98, (stdHr / 8) * 100), setupMin: 18
+      });
+    });
+  }
+  STATE.operators = ops;
+  STATE.production = prod;
+  STATE.filesMeta = [
+    { name: "Demo_Shift_Production.xlsx", type: "production", rows: prod.length, cols: ["Date","Group","EMPL.ID","Machine","Output","Scrap","GreenHour"] },
+    { name: "Demo_Operator_Master.xlsx", type: "operators", rows: ops.length, cols: ["EMPL.ID","Nama Karyawan","Status Karyawan","Lokasi","Machine","Group","Skill"] }
+  ];
+  STATE.sourceMode = "DEMO";
+  recomputeHygiene();
+  populateFilterDropdowns(false);
+  applyFilters();
+  updateSyncIndicators();
+  showToast("Data simulasi dimuat.");
+}
+
+/* ============================================================================
+ * 11. EVENT LISTENERS & BOOTSTRAP
+ * ==========================================================================*/
+document.getElementById("fileInput").addEventListener("change", e => {
+  if (e.target.files && e.target.files.length) handleFiles(e.target.files);
+  e.target.value = "";
+});
+
+let dragCounter = 0;
+window.addEventListener("dragenter", e => {
+  e.preventDefault();
+  dragCounter++;
+  document.getElementById("globalDropOverlay").classList.remove("hidden");
+  document.getElementById("globalDropOverlay").classList.add("flex");
+});
+window.addEventListener("dragover", e => e.preventDefault());
+window.addEventListener("dragleave", e => {
+  e.preventDefault();
+  dragCounter = Math.max(0, dragCounter - 1);
+  if (dragCounter === 0) {
+    document.getElementById("globalDropOverlay").classList.add("hidden");
+    document.getElementById("globalDropOverlay").classList.remove("flex");
+  }
+});
+window.addEventListener("drop", e => {
+  e.preventDefault();
+  dragCounter = 0;
+  document.getElementById("globalDropOverlay").classList.add("hidden");
+  document.getElementById("globalDropOverlay").classList.remove("flex");
+  if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+    handleFiles(e.dataTransfer.files);
+  }
+});
+
+window.addEventListener("DOMContentLoaded", async () => {
+  setLanguage(STATE.lang);
+  renderTemplateControls();
+  renderTemplatePreview();
+
+  // Auto-load priority: 1) Supabase Cloud -> 2) GitHub ./data/ -> 3) Local IndexedDB
+  const pulledSb = await pullFromSupabase(false);
+  if (!pulledSb) {
+    const pulledGh = await loadFromGitHubData(false);
+    if (!pulledGh) {
+      const cached = await loadFromIndexedDB();
+      if (cached && (cached.production?.length || cached.operators?.length)) {
+        STATE.filesMeta = cached.filesMeta || [];
+        STATE.production = cached.production || [];
+        STATE.operators = cached.operators || [];
+        STATE.attendance = cached.attendance || [];
+        STATE.skills = cached.skills || [];
+        STATE.colorLegend = cached.colorLegend || [];
+        STATE.bayMapping = cached.bayMapping || [];
+        STATE.audit = cached.audit || STATE.audit;
+        STATE.sourceMode = "LOCAL";
+        recomputeHygiene();
+        populateFilterDropdowns(false);
+        applyFilters();
+      }
+    }
+  }
+  updateSyncIndicators();
+});
+</script>
+</body>
+</html><!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Labour Performance Monitor Internal</title>
+  <link rel="icon" type="image/png" href="logo-albea.png" />
+
   <!-- Google Fonts: Poppins (Body/Tables/Buttons) & Plus Jakarta Sans (Headings) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -814,7 +3503,7 @@ CREATE POLICY "Public delete labour_snapshots"
     const SHARED_CONFIG = {
       githubManifestUrl: "./data/manifest.json",
       supabaseUrl: DEFAULT_SUPABASE_URL,
-      supabaseAnonKey: "",
+      supabaseAnonKey: "sb_publishable_A-iUqKYUGzEITMEAQAm3vQ_z8KymqBf",
       supabaseTable: "labour_snapshots",
       adminPin: "9999",
       chunkSize: 8000
