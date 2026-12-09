@@ -446,7 +446,7 @@
     </section>
 
     <!-- ========================================================= -->
-    <!-- TAB 3: DATA CHECKER (6 TABLES, GREEN/RED/AMBER)           -->
+    <!-- TAB 3: DATA CHECKER (6 TABLES, WAJIB/OPSIONAL + PROGRESS) -->
     <!-- ========================================================= -->
     <section id="tab-checker" class="tab-panel space-y-4">
       <div class="card p-5">
@@ -454,7 +454,7 @@
           <div>
             <h2 class="text-base font-heading font-bold text-slate-900" data-i18n="chkTitle">Pemeriksa Kesiapan Tabel &amp; Variabel Data</h2>
             <p class="text-xs text-slate-500 mt-1" data-i18n="chkSub">
-              Memeriksa kelengkapan 6 tabel standar Labor Performance secara otomatis: ✓ Ada, ! Parsial / Perlu Cek, ✕ Belum Ada.
+              Memeriksa kelengkapan 6 tabel standar Labor Performance beserta status Wajib atau Opsional setiap variabel: ✓ Ada, ! Parsial, ✕ Belum Ada.
             </p>
           </div>
           <div class="flex items-center gap-2">
@@ -762,7 +762,7 @@ const I18N = {
     mchTableSub: "Memisahkan kendala mold (CT Act > CTStd atau Cavity diblok) dari performa kerja operator",
     colName: "Nama", colStatus: "Status", colMachine: "Nama Mesin",
     chkTitle: "Pemeriksa Kesiapan Tabel & Variabel Data",
-    chkSub: "Memeriksa kelengkapan 6 tabel standar Labor Performance secara otomatis: ✓ Ada, ! Parsial / Perlu Cek, ✕ Belum Ada.",
+    chkSub: "Memeriksa kelengkapan 6 tabel standar Labor Performance beserta status Wajib atau Opsional setiap variabel: ✓ Ada, ! Parsial, ✕ Belum Ada.",
     btnGoBuilder: "Buat Template yang Kurang →",
     rawColsTitle: "Inspektor Kolom Mentah (Raw Columns Inspector) — Klik untuk melihat header asli file yang diunggah",
     bldTitle: "Pembuat Template Excel (.xlsx)", bldSub: "Pilih sheet yang diperlukan, pratinjau isi tabel, lalu unduh sebagai file Excel siap pakai.",
@@ -794,7 +794,7 @@ const I18N = {
     mchTableSub: "Isolates mold constraints (CT Act > CTStd or blocked cavities) from operator performance",
     colName: "Name", colStatus: "Status", colMachine: "Machine Name",
     chkTitle: "Table & Variable Readiness Checker",
-    chkSub: "Automatically audits your dropped files against all 6 standard Labor Performance tables: ✓ Present, ! Partial / Check, ✕ Missing.",
+    chkSub: "Audits all 6 standard Labor Performance tables and shows which fields are Required vs Optional: ✓ Present, ! Partial, ✕ Missing.",
     btnGoBuilder: "Build Missing Templates →",
     rawColsTitle: "Raw Columns Inspector — Click to inspect original headers from uploaded files",
     bldTitle: "Excel Template Builder (.xlsx)", bldSub: "Select required sheets, preview live structure, and export ready-to-use Excel workbooks.",
@@ -1881,7 +1881,7 @@ function openAuditModal() {
 }
 
 /* ============================================================================
- * 7. TAB 3: 6-TABLE VARIABLE READINESS CHECKER
+ * 7. TAB 3: 6-TABLE VARIABLE READINESS CHECKER (WITH WAJIB / OPSIONAL COLUMN)
  * ==========================================================================*/
 function getCheckerSchema() {
   const prod = STATE.production;
@@ -1900,13 +1900,13 @@ function getCheckerSchema() {
       loaded: prod.length > 0,
       rows: prod.length,
       vars: [
-        { label: "Date / Tanggal", fill: pct(prod, r => r.date) },
-        { label: "Machine & Bay Code", fill: pct(prod, r => r.machine && r.bay) },
-        { label: "Shift / Group Code", fill: pct(prod, r => r.group) },
-        { label: "Operator NIK (EMPL.ID)", fill: pct(prod, r => r.emplId) },
-        { label: "Output, Target & Scrap", fill: pct(prod, r => r.output > 0 || r.targetQty > 0) },
-        { label: "Cycle Time & Cavity (Std/Act)", fill: pct(prod, r => r.ctStd > 0 && r.cvtStd > 0) },
-        { label: "8 Color-Hour Buckets", fill: pct(prod, r => r.totalHr > 0) }
+        { label: "Date / Tanggal", req: true, fill: pct(prod, r => r.date) },
+        { label: "Machine & Bay Code", req: true, fill: pct(prod, r => r.machine && r.bay) },
+        { label: "Shift / Group Code", req: false, fill: pct(prod, r => r.group) },
+        { label: "Operator NIK (EMPL.ID)", req: false, fill: pct(prod, r => r.emplId) },
+        { label: "Output, Target & Scrap", req: true, fill: pct(prod, r => r.output > 0 || r.targetQty > 0) },
+        { label: "Cycle Time & Cavity (Std/Act)", req: true, fill: pct(prod, r => r.ctStd > 0 && r.cvtStd > 0) },
+        { label: "8 Color-Hour Buckets", req: true, fill: pct(prod, r => r.totalHr > 0) }
       ]
     },
     {
@@ -1915,12 +1915,12 @@ function getCheckerSchema() {
       loaded: ops.length > 0,
       rows: ops.length,
       vars: [
-        { label: "EMPL.ID / NIK (Unique)", fill: pct(ops, r => r.id) },
-        { label: "Full Name (Nama Karyawan)", fill: pct(ops, r => r.name) },
-        { label: "Status (Outsource / Harian)", fill: pct(ops, r => r.status && r.status !== "Unknown") },
-        { label: "Building (Lokasi)", fill: pct(ops, r => r.bld) },
-        { label: "Shift Group (EEE1N/2N/3N/CN)", fill: pct(ops, r => r.group) },
-        { label: "Default Machine Bay", fill: pct(ops, r => r.bay && /^[A-Z]\d{2,3}$/.test(r.bay)) }
+        { label: "EMPL.ID / NIK (Unique)", req: true, fill: pct(ops, r => r.id) },
+        { label: "Full Name (Nama Karyawan)", req: true, fill: pct(ops, r => r.name) },
+        { label: "Status (Outsource / Harian)", req: true, fill: pct(ops, r => r.status && r.status !== "Unknown") },
+        { label: "Building (Lokasi)", req: true, fill: pct(ops, r => r.bld) },
+        { label: "Shift Group (EEE1N/2N/3N/CN)", req: true, fill: pct(ops, r => r.group) },
+        { label: "Default Machine Bay", req: true, fill: pct(ops, r => r.bay && /^[A-Z]\d{2,3}$/.test(r.bay)) }
       ]
     },
     {
@@ -1929,11 +1929,11 @@ function getCheckerSchema() {
       loaded: att.length > 0,
       rows: att.length,
       vars: [
-        { label: "Date & EMPL.ID", fill: pct(att, r => r.date && r.id) },
-        { label: "Actual Shift / Group", fill: pct(att, r => r.group) },
-        { label: "Paid Hours & Overtime", fill: pct(att, r => r.paidHr > 0) },
-        { label: "Actual Bay / Relief Flag", fill: pct(att, r => r.bay) },
-        { label: "Absence / Leave Status", fill: pct(att, r => r.status) }
+        { label: "Date & EMPL.ID", req: true, fill: pct(att, r => r.date && r.id) },
+        { label: "Actual Shift / Group", req: true, fill: pct(att, r => r.group) },
+        { label: "Paid Hours & Overtime", req: true, fill: pct(att, r => r.paidHr > 0) },
+        { label: "Actual Bay / Relief Flag", req: false, fill: pct(att, r => r.bay) },
+        { label: "Absence / Leave Status", req: false, fill: pct(att, r => r.status) }
       ]
     },
     {
@@ -1942,18 +1942,18 @@ function getCheckerSchema() {
       loaded: skl.length > 0 || ops.some(o => o.skill),
       rows: skl.length || ops.filter(o => o.skill).length,
       vars: [
-        { label: "EMPL.ID / NIK", fill: skl.length ? 100 : pct(ops, o => o.skill) },
-        { label: "Skill Tier (BASIC / MIDDLE / ADVANCE)", fill: skl.length ? pct(skl, s => s.level) : pct(ops, o => o.skill) }
+        { label: "EMPL.ID / NIK", req: true, fill: skl.length ? 100 : pct(ops, o => o.skill) },
+        { label: "Skill Tier (BASIC / MIDDLE / ADVANCE)", req: true, fill: skl.length ? pct(skl, s => s.level) : pct(ops, o => o.skill) }
       ]
     },
     {
       name: "5. Color_Hour_Legend",
-      req: true,
+      req: false,
       loaded: col.length > 0,
       rows: col.length,
       vars: [
-        { label: "Color Column Name (8 colors)", fill: col.length >= 8 ? 100 : Math.round((col.length / 8) * 100) },
-        { label: "Operator Controllable Flag (Y/N)", fill: pct(col, c => c.controllable) }
+        { label: "Color Column Name (8 colors)", req: true, fill: col.length >= 8 ? 100 : Math.round((col.length / 8) * 100) },
+        { label: "Operator Controllable Flag (Y/N)", req: false, fill: pct(col, c => c.controllable) }
       ]
     },
     {
@@ -1962,8 +1962,8 @@ function getCheckerSchema() {
       loaded: map.length > 0,
       rows: map.length,
       vars: [
-        { label: "Bay Code → Asset ID (Resolve G20/H02/J15/Q15)", fill: pct(map, m => m.bay && m.asset) },
-        { label: "Active / Replaced Flag", fill: pct(map, m => m.active) }
+        { label: "Bay Code → Asset ID (Resolve G20/H02/J15/Q15)", req: true, fill: pct(map, m => m.bay && m.asset) },
+        { label: "Active / Replaced Flag", req: false, fill: pct(map, m => m.active) }
       ]
     }
   ];
@@ -1971,62 +1971,88 @@ function getCheckerSchema() {
 
 function renderDataChecker() {
   const schema = getCheckerSchema();
+  const isID = STATE.lang === "ID";
   const readyTables = schema.filter(s => s.loaded).length;
   document.getElementById("checkerBadge").textContent = `${readyTables}/6`;
 
   const allVars = schema.flatMap(s => s.vars);
-  const vOk = allVars.filter(v => v.fill >= 95).length;
+  const reqVars = allVars.filter(v => v.req);
+  const reqOk = reqVars.filter(v => v.fill >= 95).length;
   const vWarn = allVars.filter(v => v.fill > 0 && v.fill < 95).length;
   const vMiss = allVars.filter(v => v.fill === 0).length;
 
   document.getElementById("checkerSummaryCards").innerHTML = `
     <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
-      <div class="text-[11px] text-slate-500">Tabel Terisi</div>
+      <div class="text-[11px] text-slate-500">${isID ? "Tabel Terisi" : "Tables Loaded"}</div>
       <div class="text-xl font-heading font-bold text-slate-900 tnum mt-0.5">${readyTables} / 6</div>
     </div>
     <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-      <div class="text-[11px] text-emerald-700 font-medium">✓ Variabel Lengkap</div>
-      <div class="text-xl font-heading font-bold text-emerald-700 tnum mt-0.5">${vOk}</div>
+      <div class="text-[11px] text-emerald-700 font-medium">${isID ? "✓ Variabel Wajib Siap" : "✓ Required Fields Ready"}</div>
+      <div class="text-xl font-heading font-bold text-emerald-700 tnum mt-0.5">${reqOk} / ${reqVars.length}</div>
     </div>
     <div class="p-3 rounded-xl bg-amber-50 border border-amber-200">
-      <div class="text-[11px] text-amber-800 font-medium">! Parsial / Perlu Cek</div>
+      <div class="text-[11px] text-amber-800 font-medium">${isID ? "! Parsial / Perlu Cek" : "! Partial / Needs Check"}</div>
       <div class="text-xl font-heading font-bold text-amber-700 tnum mt-0.5">${vWarn}</div>
     </div>
     <div class="p-3 rounded-xl bg-rose-50 border border-rose-200">
-      <div class="text-[11px] text-rose-700 font-medium">✕ Belum Ada</div>
+      <div class="text-[11px] text-rose-700 font-medium">${isID ? "✕ Belum Ada" : "✕ Missing"}</div>
       <div class="text-xl font-heading font-bold text-rose-700 tnum mt-0.5">${vMiss}</div>
     </div>
   `;
 
   document.getElementById("checkerTablesContainer").innerHTML = schema.map(tbl => {
+    const reqTag = tbl.req
+      ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">${isID ? "Wajib" : "Required"}</span>`
+      : `<span class="px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-100 text-slate-500 border border-slate-200">${isID ? "Opsional" : "Optional"}</span>`;
+
     const tblBadge = tbl.loaded
       ? (tbl.vars.every(v => v.fill >= 95)
-        ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700">✓ Lengkap (${fmtNum(tbl.rows)})</span>`
-        : `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700">! Parsial (${fmtNum(tbl.rows)})</span>`)
-      : `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700">✕ Belum Ada</span>`;
+        ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700">✓ ${isID ? "Lengkap" : "Complete"} (${fmtNum(tbl.rows)})</span>`
+        : `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700">! ${isID ? "Parsial" : "Partial"} (${fmtNum(tbl.rows)})</span>`)
+      : `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700">✕ ${isID ? "Belum Ada" : "Missing"}</span>`;
 
     return `
       <div class="card p-4">
-        <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
-          <div class="font-heading font-bold text-sm text-slate-900">${tbl.name}</div>
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="font-heading font-bold text-sm text-slate-900 truncate">${tbl.name}</span>
+            ${reqTag}
+          </div>
           ${tblBadge}
         </div>
-        <div class="mt-3 space-y-2">
+
+        <!-- Column Header Row -->
+        <div class="grid grid-cols-[1fr_76px_104px] items-center gap-2 pt-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+          <div>${isID ? "Variabel / Kolom" : "Variable / Column"}</div>
+          <div class="text-center">${isID ? "Sifat" : "Type"}</div>
+          <div class="text-right">${isID ? "Kelengkapan" : "Status"}</div>
+        </div>
+
+        <div class="divide-y divide-slate-50">
           ${tbl.vars.map(v => {
             const icon = v.fill >= 95
-              ? `<span class="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 inline-flex items-center justify-center font-bold text-[11px]">✓</span>`
+              ? `<span class="w-4 h-4 rounded-full bg-emerald-100 text-emerald-700 inline-flex items-center justify-center font-bold text-[10px] shrink-0">✓</span>`
               : v.fill > 0
-                ? `<span class="w-5 h-5 rounded-full bg-amber-100 text-amber-700 inline-flex items-center justify-center font-bold text-[11px]">!</span>`
-                : `<span class="w-5 h-5 rounded-full bg-rose-100 text-rose-700 inline-flex items-center justify-center font-bold text-[11px]">✕</span>`;
+                ? `<span class="w-4 h-4 rounded-full bg-amber-100 text-amber-700 inline-flex items-center justify-center font-bold text-[10px] shrink-0">!</span>`
+                : `<span class="w-4 h-4 rounded-full bg-rose-100 text-rose-700 inline-flex items-center justify-center font-bold text-[10px] shrink-0">✕</span>`;
+
+            const reqBadge = v.req
+              ? `<span class="inline-block px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-100">${isID ? "Wajib" : "Required"}</span>`
+              : `<span class="inline-block px-2 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-500">${isID ? "Opsional" : "Optional"}</span>`;
+
             const barColor = v.fill >= 95 ? "bg-emerald-500" : (v.fill > 0 ? "bg-amber-500" : "bg-rose-300");
+
             return `
-              <div class="flex items-center justify-between gap-3 text-xs">
+              <div class="grid grid-cols-[1fr_76px_104px] items-center gap-2 py-1.5 text-xs">
                 <div class="flex items-center gap-2 min-w-0">
                   ${icon}
-                  <span class="truncate text-slate-700">${v.label}</span>
+                  <span class="truncate text-slate-700" title="${v.label}">${v.label}</span>
                 </div>
-                <div class="flex items-center gap-2 shrink-0">
-                  <div class="w-16 h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                <div class="text-center">
+                  ${reqBadge}
+                </div>
+                <div class="flex items-center justify-end gap-2">
+                  <div class="w-14 h-1.5 rounded-full bg-slate-100 overflow-hidden">
                     <div class="h-full ${barColor}" style="width:${v.fill}%"></div>
                   </div>
                   <span class="w-8 text-right text-[11px] font-semibold tnum text-slate-600">${v.fill}%</span>
