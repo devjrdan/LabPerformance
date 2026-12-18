@@ -214,9 +214,13 @@
     <div id="activeFileBar" class="hidden mb-4 space-y-2.5">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div id="fileChipList" class="flex flex-wrap items-center gap-2"></div>
-        <div class="flex items-center gap-2 text-xs">
+        <div class="flex flex-wrap items-center gap-2 text-xs">
           <button type="button" onclick="openAuditModal()" id="auditBtn"
                   class="hidden px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-medium transition"></button>
+          <button type="button" onclick="exportLiveExcel()"
+                  class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 font-semibold transition" data-i18n="btnExportExcel">
+            Unduh Excel (.xlsx)
+          </button>
           <button type="button" onclick="openSyncModal()"
                   class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-medium transition" data-i18n="btnShareSync">
             Simpan &amp; Bagikan
@@ -365,7 +369,7 @@
         <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
           <div>
             <h3 class="text-sm font-heading font-bold text-slate-900" data-i18n="scatterTitle">Kuadran Performa Operator (Efisiensi % vs Rasio Scrap %)</h3>
-            <p class="text-xs text-slate-500 mt-0.5" data-i18n="scatterSub">Klik titik atau baris tabel untuk melihat kartu skor detail operator</p>
+            <p class="text-xs text-slate-500 mt-0.5" data-i18n="scatterSub">Klik titik (titik lebih besar menandakan beberapa operator di koordinat yang sama) atau baris tabel untuk melihat kartu skor</p>
           </div>
           <div class="flex items-center gap-3 text-[11px] text-slate-600">
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>High Eff / Low Scrap</span>
@@ -543,25 +547,25 @@
   </main>
 
   <!-- ========================================================= -->
-  <!-- MODAL: SYNC & SHARED LIVE VIEW (IDB + GITHUB + SUPABASE)  -->
+  <!-- MODAL: SYNC & SHARED LIVE VIEW (PIN-LOCKED ADMIN PANEL)   -->
   <!-- ========================================================= -->
   <div id="syncModal" class="modal-bg" onclick="if(event.target===this)closeSyncModal()">
     <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6">
       <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
         <div>
           <h3 class="text-base font-heading font-bold text-slate-900" data-i18n="syncTitle">Penyimpanan Lokal &amp; Shared Live View</h3>
-          <p class="text-xs text-slate-500 mt-0.5" data-i18n="syncSub">Kelola auto-save browser (IndexedDB), folder GitHub /data, dan sinkronisasi Supabase Cloud.</p>
+          <p class="text-xs text-slate-500 mt-0.5" data-i18n="syncSub">Kelola auto-save browser (IndexedDB) serta publikasi Live View khusus Admin.</p>
         </div>
         <button type="button" onclick="closeSyncModal()" class="text-slate-400 hover:text-slate-700 text-lg leading-none px-1">×</button>
       </div>
 
       <div class="space-y-4 mt-4">
-        <!-- 1. IndexedDB -->
+        <!-- 1. IndexedDB (Safe Local Device Info) -->
         <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/60">
           <div class="flex items-center justify-between gap-2">
             <div>
               <div class="text-xs font-bold text-slate-900">1. Auto-Save Lokal (IndexedDB)</div>
-              <div class="text-[11px] text-slate-500 mt-0.5">Menyimpan file Excel secara privat di browser perangkat ini agar tidak hilang saat tab ditutup.</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Menyimpan salinan data di browser perangkat ini saja. Tidak mengubah data Live Cloud.</div>
             </div>
             <span id="idbStatusBadge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-600">Kosong</span>
           </div>
@@ -579,61 +583,85 @@
               <div id="idbOpCount" class="font-semibold text-slate-800 mt-0.5 tnum">0 / 0</div>
             </div>
           </div>
-          <div class="mt-3 text-right">
+          <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <button type="button" onclick="pullFromSupabase(true)" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold">
+              Tarik Ulang Live Cloud
+            </button>
             <button type="button" onclick="clearLocalCache()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 border border-slate-200 text-rose-600 text-xs font-semibold">
               Hapus Cache Lokal
             </button>
           </div>
         </div>
 
-        <!-- 2. GitHub /data folder -->
-        <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/60">
-          <div class="flex items-center justify-between gap-2">
+        <!-- Admin PIN Lock Gate (Hides Cloud Config & Publish Controls by default) -->
+        <div id="adminGateBox" class="p-4 rounded-xl border border-amber-200 bg-amber-50/60">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div class="text-xs font-bold text-slate-900">2. Shared Live View via Folder GitHub /data (Termudah)</div>
-              <div class="text-[11px] text-slate-500 mt-0.5">Upload file Excel + manifest.json ke folder <code>/data/</code> di repo GitHub agar semua orang otomatis memuat data terbaru.</div>
+              <div class="text-xs font-bold text-slate-900">Pengaturan Admin &amp; Publikasi Cloud (Terkunci)</div>
+              <div class="text-[11px] text-slate-600 mt-0.5">Masukkan Admin PIN untuk membuka pengaturan Supabase, GitHub /data, dan tombol Publikasikan ke Live View.</div>
             </div>
-            <span id="ghStatusBadge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-600">Belum Ada</span>
           </div>
-          <div class="mt-3 flex flex-wrap items-center gap-2">
-            <button type="button" onclick="loadFromGitHubData(true)" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold">
-              Muat Ulang dari ./data/
-            </button>
-            <button type="button" onclick="downloadManifestJson()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">
-              Unduh manifest.json
+          <div class="flex flex-wrap items-center gap-2 mt-3">
+            <input type="password" id="adminUnlockPin" placeholder="Masukkan Admin PIN..." autocomplete="off"
+                   onkeydown="if(event.key==='Enter')unlockAdminSync()"
+                   class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs w-48 focus:outline-none focus:border-blue-500 tnum" />
+            <button type="button" onclick="unlockAdminSync()"
+                    class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">
+              Buka Pengaturan Admin
             </button>
           </div>
         </div>
 
-        <!-- 3. Supabase Cloud Chunked Sync -->
-        <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/60">
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <div class="text-xs font-bold text-slate-900">3. Shared Live View via Supabase Cloud (Compact Chunked v2)</div>
-              <div class="text-[11px] text-slate-500 mt-0.5">Kompresi kamus &amp; pemecahan 8.000 baris/bagian agar 30.000+ baris terunggah tanpa timeout HTTP 504.</div>
-            </div>
-            <span id="sbStatusBadge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-600">Belum Diatur</span>
+        <!-- Admin-Only Cloud Controls (Hidden until PIN verified) -->
+        <div id="adminCloudPanel" class="hidden space-y-4">
+          <div class="flex items-center justify-between px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+            <span class="font-semibold">Mode Admin Terbuka</span>
+            <button type="button" onclick="lockAdminSync()" class="font-semibold underline hover:text-emerald-950">Kunci Kembali</button>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3">
-            <div>
-              <label class="block text-[11px] font-medium text-slate-600 mb-1">Supabase Project URL</label>
-              <input type="url" id="sbUrlInput" placeholder="https://xxxx.supabase.co"
-                     class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs" />
+          <!-- 2. GitHub /data folder -->
+          <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/60">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-bold text-slate-900">2. Shared Live View via Folder GitHub /data</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">Upload file Excel + manifest.json ke folder <code>/data/</code> di repo GitHub agar semua orang otomatis memuat data terbaru.</div>
+              </div>
+              <span id="ghStatusBadge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-600">Belum Ada</span>
             </div>
-            <div>
-              <label class="block text-[11px] font-medium text-slate-600 mb-1">Publishable / Anon Key</label>
-              <input type="password" id="sbKeyInput" placeholder="sb_publishable_... atau eyJ..."
-                     class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs" />
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+              <button type="button" onclick="loadFromGitHubData(true)" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold">
+                Muat Ulang dari ./data/
+              </button>
+              <button type="button" onclick="downloadManifestJson()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">
+                Unduh manifest.json
+              </button>
             </div>
           </div>
 
-          <div class="flex flex-wrap items-end justify-between gap-2.5 mt-3">
-            <div class="w-28">
-              <label class="block text-[11px] font-medium text-slate-600 mb-1">Admin PIN</label>
-              <input type="password" id="sbPinInput" value="" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs tnum" />
+          <!-- 3. Supabase Cloud Chunked Sync -->
+          <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/60">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-bold text-slate-900">3. Shared Live View via Supabase Cloud (Compact Chunked v2)</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">Kompresi kamus &amp; pemecahan 8.000 baris/bagian agar 30.000+ baris terunggah tanpa timeout HTTP 504.</div>
+              </div>
+              <span id="sbStatusBadge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-600">Belum Diatur</span>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3">
+              <div>
+                <label class="block text-[11px] font-medium text-slate-600 mb-1">Supabase Project URL</label>
+                <input type="url" id="sbUrlInput" placeholder="https://xxxx.supabase.co"
+                       class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-slate-600 mb-1">Publishable / Anon Key</label>
+                <input type="password" id="sbKeyInput" placeholder="sb_publishable_... atau eyJ..."
+                       class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs" />
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-end gap-2 mt-3">
               <button type="button" onclick="saveAndPullSupabase()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold">
                 Simpan &amp; Tarik Live Data
               </button>
@@ -641,13 +669,13 @@
                 Publikasikan ke Live View
               </button>
             </div>
-          </div>
 
-          <div class="mt-3 pt-3 border-t border-slate-200 flex items-center justify-between gap-2">
-            <span class="text-[11px] text-slate-600 font-medium">SQL Setup Tabel Supabase (<code>labour_snapshots</code>)</span>
-            <button type="button" onclick="copySupabaseSql()" class="px-2.5 py-1 rounded-md bg-white hover:bg-slate-100 border border-slate-200 text-[11px] font-semibold text-blue-600">
-              Salin SQL
-            </button>
+            <div class="mt-3 pt-3 border-t border-slate-200 flex items-center justify-between gap-2">
+              <span class="text-[11px] text-slate-600 font-medium">SQL Setup Tabel Supabase (<code>labour_snapshots</code>)</span>
+              <button type="button" onclick="copySupabaseSql()" class="px-2.5 py-1 rounded-md bg-white hover:bg-slate-100 border border-slate-200 text-[11px] font-semibold text-blue-600">
+                Salin SQL
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -669,15 +697,29 @@
     </div>
   </div>
 
-  <!-- MODAL: OPERATOR SCORECARD -->
-  <div id="opModal" class="modal-bg" onclick="if(event.target===this)document.getElementById('opModal').classList.remove('open')">
+  <!-- MODAL: OPERATOR SCORECARD (MULTI-OPERATOR SLIDER + QUICK JUMP) -->
+  <div id="opModal" class="modal-bg" onclick="if(event.target===this)closeOperatorModal()">
     <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full p-6">
+      <!-- Multi-Operator Navigation Bar (Auto-shown if cluster has >1 operator) -->
+      <div id="opModalNav" class="hidden items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100">
+        <span id="opModalCounter" class="text-[11px] font-semibold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-full tnum">1 / 1 Operator</span>
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="stepOperatorModal(-1)"
+                  class="w-7 h-7 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 flex items-center justify-center font-bold transition" title="Sebelumnya (←)">‹</button>
+          <button type="button" onclick="stepOperatorModal(1)"
+                  class="w-7 h-7 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 flex items-center justify-center font-bold transition" title="Berikutnya (→)">›</button>
+        </div>
+      </div>
+
+      <!-- Quick-Jump Pills -->
+      <div id="opModalPills" class="hidden flex-wrap gap-1.5 pb-3 mb-3 border-b border-slate-100 max-h-24 overflow-y-auto"></div>
+
       <div class="flex items-start justify-between pb-3 border-b border-slate-100">
         <div>
           <h3 id="opModalName" class="text-base font-heading font-bold text-slate-900">Operator</h3>
           <p id="opModalMeta" class="text-xs text-slate-500 mt-0.5"></p>
         </div>
-        <button type="button" onclick="document.getElementById('opModal').classList.remove('open')" class="text-slate-400 hover:text-slate-700 text-lg">×</button>
+        <button type="button" onclick="closeOperatorModal()" class="text-slate-400 hover:text-slate-700 text-lg leading-none px-1">×</button>
       </div>
       <div id="opModalBody" class="mt-4 space-y-3 text-xs"></div>
     </div>
@@ -692,7 +734,8 @@
  * ==========================================================================*/
 const DEFAULT_SUPABASE_URL = "https://pxjrdgbaywawezqwrysa.supabase.co";
 const DEFAULT_SUPABASE_KEY = "sb_publishable_A-iUqKYUGzEITMEAQAm3vQ_z8KymqBf";
-const ADMIN_PIN = "6767";
+// Ubah PIN di bawah ini ke kombinasi pribadi Anda agar tidak mudah ditebak:
+const ADMIN_PIN = "9999";
 const SB_CHUNK_SIZE = 8000;
 const IDB_NAME = "LabourMonitorDB";
 const IDB_STORE = "snapshots";
@@ -702,6 +745,7 @@ const STATE = {
   activeTab: "tab-overview",
   trendGranularity: "AUTO",
   sourceMode: "EMPTY",
+  adminUnlocked: false,
   filesMeta: [],
   production: [],
   operators: [],
@@ -747,6 +791,7 @@ const I18N = {
     heroTitle: "Tarik & Lepaskan File Excel Produksi / HR di Sini",
     heroSub: "Mendukung multi-file (.xlsx, .xls, .xlsb, .csv) sekaligus: Data Produksi YTD/Shift, Master Operator, Absensi Harian, Matriks Skill, Kamus Jam Warna, dan Mapping Bay.",
     btnChooseFiles: "Pilih File Excel / CSV", btnLoadDemo: "Coba Data Simulasi", btnOpenTemplates: "Unduh Template Excel",
+    btnExportExcel: "Unduh Excel (.xlsx)",
     btnShareSync: "Simpan & Bagikan", btnAddFile: "+ Tambah File", btnClear: "Hapus Data",
     btnOpenChecker: "Buka Pemeriksa Data", lblPeriod: "Periode:", btnReset: "Reset",
     kpiOle: "OLE / OEE %", kpiEff: "Efisiensi Kerja %", kpiUtil: "Utilisasi Kerja %",
@@ -757,7 +802,7 @@ const I18N = {
     chartColorSub: "Alokasi jam produktif (GreenHour), changeover, kerusakan mesin, dan stop terencana",
     workforceTitle: "Komposisi Status Karyawan & Skill", workforceSub: "Ringkasan jumlah operator, efisiensi, dan rasio scrap",
     scatterTitle: "Kuadran Performa Operator (Efisiensi % vs Rasio Scrap %)",
-    scatterSub: "Klik titik atau baris tabel untuk melihat kartu skor detail operator",
+    scatterSub: "Klik titik (titik lebih besar menandakan beberapa operator di koordinat yang sama) atau baris tabel untuk melihat kartu skor",
     opTableTitle: "Peringkat & Evaluasi Operator", mchTableTitle: "Diagnostik Mesin & Mold (Cycle Time & Cavity Loss)",
     mchTableSub: "Memisahkan kendala mold (CT Act > CTStd atau Cavity diblok) dari performa kerja operator",
     colName: "Nama", colStatus: "Status", colMachine: "Nama Mesin",
@@ -769,7 +814,7 @@ const I18N = {
     lblSelectSheets: "Pilih Sheet untuk Bundel:", lblHeaderStyle: "Format Header", lblRowMode: "Isi Baris",
     btnDlBundle: "Unduh Semua Template (.xlsx + Panduan)", btnDlSingle: "Unduh Sheet yang Dipratinjau Saja",
     lblPreview: "Pratinjau Langsung Spreadsheet", syncTitle: "Penyimpanan Lokal & Shared Live View",
-    syncSub: "Kelola auto-save browser (IndexedDB), folder GitHub /data, dan sinkronisasi Supabase Cloud.",
+    syncSub: "Kelola auto-save browser (IndexedDB) serta publikasi Live View khusus Admin.",
     allBld: "Semua Gedung", allGrp: "Semua Grup Shift", allSts: "Semua Status Karyawan",
     granD: "Harian", granW: "Mingguan", granM: "Bulanan"
   },
@@ -779,6 +824,7 @@ const I18N = {
     heroTitle: "Drag & Drop Your Production / HR Excel Files Here",
     heroSub: "Supports multi-file (.xlsx, .xls, .xlsb, .csv) drop: Production YTD/Shift Log, Operator Master, Daily Attendance, Skill Matrix, Color-Hour Legend, and Bay Mapping.",
     btnChooseFiles: "Choose Excel / CSV Files", btnLoadDemo: "Load Demo Data", btnOpenTemplates: "Download Excel Templates",
+    btnExportExcel: "Export Excel (.xlsx)",
     btnShareSync: "Save & Share", btnAddFile: "+ Add Files", btnClear: "Clear Data",
     btnOpenChecker: "Open Data Checker", lblPeriod: "Period:", btnReset: "Reset",
     kpiOle: "OLE / OEE %", kpiEff: "Labor Efficiency %", kpiUtil: "Labor Utilization %",
@@ -789,7 +835,7 @@ const I18N = {
     chartColorSub: "Allocation of productive hours (GreenHour), changeover, breakdowns, and planned stops",
     workforceTitle: "Workforce Status & Skill Breakdown", workforceSub: "Summary of operator count, efficiency, and scrap rate",
     scatterTitle: "Operator Performance Quadrant (Efficiency % vs Scrap Rate %)",
-    scatterSub: "Click any point or table row to inspect the individual operator scorecard",
+    scatterSub: "Click any point (larger dots indicate multiple overlapping operators) or table row to inspect scorecards",
     opTableTitle: "Operator Leaderboard & Evaluation", mchTableTitle: "Machine & Mold Diagnostics (Cycle Time & Cavity Loss)",
     mchTableSub: "Isolates mold constraints (CT Act > CTStd or blocked cavities) from operator performance",
     colName: "Name", colStatus: "Status", colMachine: "Machine Name",
@@ -801,7 +847,7 @@ const I18N = {
     lblSelectSheets: "Select Sheets for Bundle:", lblHeaderStyle: "Header Format", lblRowMode: "Row Content",
     btnDlBundle: "Download All Templates (.xlsx + Guide)", btnDlSingle: "Download Previewed Sheet Only",
     lblPreview: "Live Spreadsheet Preview", syncTitle: "Local Persistence & Shared Live View",
-    syncSub: "Manage browser auto-save (IndexedDB), GitHub /data folder sync, and Supabase Cloud publishing.",
+    syncSub: "Manage browser auto-save (IndexedDB) and PIN-protected Admin Cloud publishing.",
     allBld: "All Buildings", allGrp: "All Shift Groups", allSts: "All Employment Statuses",
     granD: "Daily", granW: "Weekly", granM: "Monthly"
   }
@@ -1654,7 +1700,7 @@ function renderWorkforceSummary() {
 }
 
 /* ============================================================================
- * 6. TAB 2: OPERATORS & MACHINES DIAGNOSTICS
+ * 6. TAB 2: OPERATORS & MACHINES DIAGNOSTICS (WITH CLUSTER SLIDER MODAL)
  * ==========================================================================*/
 function buildOperatorPerformance() {
   const byEmpl = new Map();
@@ -1740,7 +1786,13 @@ function renderOpsTab() {
   }
 
   destroyChart("scatter");
-  const pts = opStats.filter(o => o.hasProd).slice(0, 300);
+  const pts = opStats.filter(o => o.hasProd);
+  const coordCounts = new Map();
+  pts.forEach(o => {
+    const k = `${o.eff.toFixed(1)}|${o.scrapPct.toFixed(2)}`;
+    coordCounts.set(k, (coordCounts.get(k) || 0) + 1);
+  });
+
   if (typeof Chart !== "undefined") {
     STATE.charts.scatter = new Chart(document.getElementById("chartScatter"), {
       type: "scatter",
@@ -1748,19 +1800,33 @@ function renderOpsTab() {
         datasets: [{
           label: "Operators",
           data: pts.map(o => ({ x: Number(o.eff.toFixed(1)), y: Number(o.scrapPct.toFixed(2)), op: o })),
-          backgroundColor: pts.map(o => o.eff >= 80 && o.scrapPct <= 1.5 ? "#10B981" : (o.scrapPct > 2.5 || o.eff < 55 ? "#EF4444" : "#3B82F6")),
-          pointRadius: 5,
-          pointHoverRadius: 7
+          backgroundColor: pts.map(o => o.eff >= 80 && o.scrapPct <= 1.5 ? "rgba(16,185,129,0.85)" : (o.scrapPct > 2.5 || o.eff < 55 ? "rgba(239,68,68,0.85)" : "rgba(59,130,246,0.85)")),
+          pointRadius: pts.map(o => {
+            const c = coordCounts.get(`${o.eff.toFixed(1)}|${o.scrapPct.toFixed(2)}`) || 1;
+            return Math.min(10, 4.5 + c * 0.9);
+          }),
+          pointHoverRadius: 9
         }]
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        onClick: (evt, elems) => {
-          if (elems.length) {
-            const pt = elems[0].element.$context.raw;
-            if (pt && pt.op) openOperatorModal(pt.op.id);
-          }
+        onClick: (evt, elems, chart) => {
+          if (!elems.length) return;
+          const dsData = chart.data.datasets[0].data;
+          const seen = new Set();
+          const clickedOps = [];
+          elems.forEach(el => {
+            const raw = dsData[el.index];
+            if (!raw || !raw.op) return;
+            dsData.forEach(item => {
+              if (item.x === raw.x && item.y === raw.y && !seen.has(item.op.id)) {
+                seen.add(item.op.id);
+                clickedOps.push(item.op);
+              }
+            });
+          });
+          if (clickedOps.length) openOperatorModalList(clickedOps, 0);
         },
         plugins: {
           legend: { display: false },
@@ -1832,9 +1898,68 @@ function renderOpsTab() {
   }
 }
 
+let MODAL_OPS = [];
+let MODAL_OP_IDX = 0;
+
 function openOperatorModal(opId) {
   const op = buildOperatorPerformance().find(x => x.id === opId);
   if (!op) return;
+  openOperatorModalList([op], 0);
+}
+
+function openOperatorModalList(list, startIdx = 0) {
+  MODAL_OPS = list;
+  MODAL_OP_IDX = Math.max(0, Math.min(startIdx, list.length - 1));
+  renderOperatorModalSlide();
+  document.getElementById("opModal").classList.add("open");
+}
+
+function closeOperatorModal() {
+  document.getElementById("opModal").classList.remove("open");
+}
+
+function stepOperatorModal(delta) {
+  if (MODAL_OPS.length <= 1) return;
+  MODAL_OP_IDX = (MODAL_OP_IDX + delta + MODAL_OPS.length) % MODAL_OPS.length;
+  renderOperatorModalSlide();
+}
+
+function jumpOperatorModal(idx) {
+  MODAL_OP_IDX = idx;
+  renderOperatorModalSlide();
+}
+
+function renderOperatorModalSlide() {
+  const op = MODAL_OPS[MODAL_OP_IDX];
+  if (!op) return;
+
+  const isMulti = MODAL_OPS.length > 1;
+  const navEl = document.getElementById("opModalNav");
+  const pillsEl = document.getElementById("opModalPills");
+
+  navEl.classList.toggle("hidden", !isMulti);
+  navEl.classList.toggle("flex", isMulti);
+  pillsEl.classList.toggle("hidden", !isMulti);
+  pillsEl.classList.toggle("flex", isMulti);
+
+  if (isMulti) {
+    document.getElementById("opModalCounter").textContent =
+      STATE.lang === "ID"
+        ? `${MODAL_OP_IDX + 1} / ${MODAL_OPS.length} Operator di Titik Ini`
+        : `${MODAL_OP_IDX + 1} / ${MODAL_OPS.length} Operators at This Point`;
+
+    pillsEl.innerHTML = MODAL_OPS.map((item, idx) => `
+      <button type="button" onclick="jumpOperatorModal(${idx})"
+              class="px-2 py-1 rounded-md text-[11px] font-medium transition border ${
+                idx === MODAL_OP_IDX
+                  ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+              }">
+        ${item.name.split(" ").slice(0, 2).join(" ")} <span class="opacity-75">(${item.bay || "—"})</span>
+      </button>
+    `).join("");
+  }
+
   document.getElementById("opModalName").textContent = `${op.name} (${op.id})`;
   document.getElementById("opModalMeta").textContent = `${op.status} · ${op.bld} · Bay ${op.bay || "—"} · Group ${op.group || "—"} · Skill ${op.skill || "—"}`;
   document.getElementById("opModalBody").innerHTML = `
@@ -1856,7 +1981,6 @@ function openOperatorModal(opId) {
       <strong>Mode Atribusi:</strong> ${op.direct ? "Atribusi Langsung via NIK di Log Produksi." : "Estimasi Bay Default (karena log produksi belum memiliki kolom NIK/Shift)."}
     </div>
   `;
-  document.getElementById("opModal").classList.add("open");
 }
 
 function openAuditModal() {
@@ -2076,7 +2200,7 @@ function renderDataChecker() {
 }
 
 /* ============================================================================
- * 8. TAB 4: 6-SHEET EXCEL TEMPLATE BUILDER
+ * 8. TAB 4: 6-SHEET EXCEL TEMPLATE BUILDER + LIVE EXCEL EXPORT
  * ==========================================================================*/
 const TEMPLATES = {
   Production_Shift_Log: {
@@ -2245,6 +2369,61 @@ function downloadAllTemplates() {
   showToast("Labour_Monitor_All_Templates.xlsx berhasil diunduh.");
 }
 
+function exportLiveExcel() {
+  if (typeof XLSX === "undefined") { showToast("Library SheetJS belum siap.", true); return; }
+  if (!STATE.production.length && !STATE.operators.length) { showToast("Belum ada data untuk diekspor.", true); return; }
+
+  const wb = XLSX.utils.book_new();
+  const m = calcMetrics(STATE.filteredProd);
+
+  const kpiRows = [{
+    Periode_Mulai: document.getElementById("filterDateFrom").value || "-",
+    Periode_Akhir: document.getElementById("filterDateTo").value || "-",
+    Gedung_Filter: document.getElementById("filterBuilding").value,
+    Grup_Filter: document.getElementById("filterGroup").value,
+    Status_Filter: document.getElementById("filterStatus").value,
+    OLE_OEE_Pct: Number(m.ole.toFixed(2)),
+    Efisiensi_Kerja_Pct: Number(m.eff.toFixed(2)),
+    Utilisasi_Kerja_Pct: Number(m.util.toFixed(2)),
+    Scrap_Rate_Pct: Number(m.scrapPct.toFixed(2)),
+    Output_Per_Jam: Number(m.outPerHr.toFixed(2)),
+    Total_Output: Math.round(m.out),
+    Total_Scrap: Math.round(m.scrap),
+    Total_GreenHour: Number(m.green.toFixed(2)),
+    Total_Jam: Number(m.total.toFixed(2))
+  }];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(kpiRows), "Ringkasan_KPI");
+
+  if (STATE.filteredProd.length) {
+    const prodRows = STATE.filteredProd.map(p => ({
+      Date: p.date, Building: p.bld, Bay: p.bay, Machine: p.machine, MchName: p.mchName,
+      Group: p.group, EMPL_ID: p.emplId, Target_Qty: p.targetQty, Output: p.output, Scrap: p.scrap,
+      CvtStd: p.cvtStd, CvtAct: p.cvtAct, CTStd: p.ctStd, CTAct: p.ctAct,
+      GreenHour: p.green, OrangeHour: p.orange, GreyHour: p.grey, WhiteHour: p.white,
+      BlueHour: p.blue, RedHour: p.red, PurpleHour: p.purple, YellowHour: p.yellow,
+      TotalHour: p.totalHr, StdHour: Number(p.stdHr.toFixed(2)), OEE_Percent: Number(p.oeePct.toFixed(2))
+    }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(prodRows), "Production_Log");
+  }
+
+  if (STATE.operators.length) {
+    const opRows = STATE.operators.map(o => ({
+      EMPL_ID: o.id, Nama_Karyawan: o.name, Status_Karyawan: o.status,
+      Lokasi: o.bld, Bay: o.bay, Group: o.group, Jabatan: o.title,
+      Masa_Kerja_Tahun: o.tenureY, Skill: o.skill
+    }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(opRows), "Operator_Master");
+  }
+
+  if (STATE.attendance.length) {
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(STATE.attendance), "Attendance_Log");
+  }
+
+  const stamp = new Date().toISOString().slice(0, 10);
+  XLSX.writeFile(wb, `Labour_Performance_Export_${stamp}.xlsx`);
+  showToast(STATE.lang === "ID" ? `File Excel Labour_Performance_Export_${stamp}.xlsx berhasil diunduh.` : `Exported Labour_Performance_Export_${stamp}.xlsx.`);
+}
+
 /* ============================================================================
  * 9. INDEXEDDB LOCAL PERSISTENCE + GITHUB /data + SUPABASE COMPACT_V2 CHUNKED
  * ==========================================================================*/
@@ -2332,8 +2511,11 @@ async function loadFromGitHubData(notify = false) {
       await handleFiles(fetchedFiles);
       STATE.sourceMode = "GITHUB";
       updateSyncIndicators();
-      document.getElementById("ghStatusBadge").textContent = "Aktif";
-      document.getElementById("ghStatusBadge").className = "px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700";
+      const ghBadge = document.getElementById("ghStatusBadge");
+      if (ghBadge) {
+        ghBadge.textContent = "Aktif";
+        ghBadge.className = "px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700";
+      }
       return true;
     }
   } catch (e) { if (notify) showToast("Gagal memuat ./data/manifest.json", true); }
@@ -2428,11 +2610,31 @@ function unpackCompactV2(manifestPayload, chunkArrays) {
   STATE.production = allProd;
 }
 
+function unlockAdminSync() {
+  const entered = normStr(document.getElementById("adminUnlockPin").value);
+  if (entered !== ADMIN_PIN) {
+    showToast("Admin PIN salah.", true);
+    document.getElementById("adminUnlockPin").value = "";
+    return;
+  }
+  STATE.adminUnlocked = true;
+  document.getElementById("adminUnlockPin").value = "";
+  document.getElementById("adminGateBox").classList.add("hidden");
+  document.getElementById("adminCloudPanel").classList.remove("hidden");
+  showToast("Pengaturan Admin dibuka.");
+}
+
+function lockAdminSync() {
+  STATE.adminUnlocked = false;
+  document.getElementById("adminUnlockPin").value = "";
+  document.getElementById("adminGateBox").classList.remove("hidden");
+  document.getElementById("adminCloudPanel").classList.add("hidden");
+}
+
 async function publishToSupabase() {
+  if (!STATE.adminUnlocked) { showToast("Buka kunci Admin PIN terlebih dahulu.", true); return; }
   const url = sanitizeSupabaseUrl(document.getElementById("sbUrlInput").value);
   const key = normStr(document.getElementById("sbKeyInput").value);
-  const pin = normStr(document.getElementById("sbPinInput").value);
-  if (pin !== ADMIN_PIN) { showToast("Admin PIN salah.", true); return; }
   if (!url || !key) { showToast("Isi Supabase URL dan Publishable/Anon Key terlebih dahulu.", true); return; }
   if (!STATE.production.length && !STATE.operators.length) { showToast("Belum ada data untuk dipublikasikan.", true); return; }
 
@@ -2529,6 +2731,7 @@ async function pullFromSupabase(notify = false) {
 }
 
 async function saveAndPullSupabase() {
+  if (!STATE.adminUnlocked) { showToast("Buka kunci Admin PIN terlebih dahulu.", true); return; }
   const url = sanitizeSupabaseUrl(document.getElementById("sbUrlInput").value);
   const key = normStr(document.getElementById("sbKeyInput").value);
   localStorage.setItem("lm_sb_url", url);
@@ -2544,6 +2747,7 @@ function copySupabaseSql() {
 }
 
 async function openSyncModal() {
+  lockAdminSync();
   const { url, key } = getSupabaseConfig();
   document.getElementById("sbUrlInput").value = url;
   document.getElementById("sbKeyInput").value = key;
@@ -2565,7 +2769,10 @@ async function openSyncModal() {
   document.getElementById("syncModal").classList.add("open");
 }
 
-function closeSyncModal() { document.getElementById("syncModal").classList.remove("open"); }
+function closeSyncModal() {
+  lockAdminSync();
+  document.getElementById("syncModal").classList.remove("open");
+}
 
 function updateSyncIndicators() {
   const dot = document.getElementById("syncDot");
@@ -2639,6 +2846,14 @@ function loadSampleDemo() {
 document.getElementById("fileInput").addEventListener("change", e => {
   if (e.target.files && e.target.files.length) handleFiles(e.target.files);
   e.target.value = "";
+});
+
+window.addEventListener("keydown", e => {
+  const modal = document.getElementById("opModal");
+  if (!modal || !modal.classList.contains("open")) return;
+  if (e.key === "ArrowLeft") stepOperatorModal(-1);
+  if (e.key === "ArrowRight") stepOperatorModal(1);
+  if (e.key === "Escape") closeOperatorModal();
 });
 
 let dragCounter = 0;
