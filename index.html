@@ -257,9 +257,9 @@
       <div id="filterBar" class="card px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2.5 text-xs">
           <span class="text-slate-500 font-medium" data-i18n="lblPeriod">Periode:</span>
-          <input type="date" id="filterDateFrom" onchange="applyFilters()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs tnum" />
+          <input type="date" id="filterDateFrom" onchange="STATE.selectedTrendBucket=null;applyFilters()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs tnum" />
           <span class="text-slate-400">–</span>
-          <input type="date" id="filterDateTo" onchange="applyFilters()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs tnum" />
+          <input type="date" id="filterDateTo" onchange="STATE.selectedTrendBucket=null;applyFilters()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs tnum" />
 
           <select id="filterBuilding" onchange="applyFilters()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs">
             <option value="ALL">Semua Gedung</option>
@@ -271,7 +271,14 @@
             <option value="ALL">Semua Status Karyawan</option>
           </select>
         </div>
-        <button type="button" onclick="resetFilters()" class="text-xs font-medium text-slate-500 hover:text-slate-900" data-i18n="btnReset">Reset</button>
+        <div class="flex items-center gap-2">
+          <button type="button" id="activeTrendChipTop" onclick="clearTrendSelection()"
+                  class="hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[11px] font-semibold transition tnum">
+            <span id="activeTrendChipTopText"></span>
+            <span class="text-blue-500 font-bold">×</span>
+          </button>
+          <button type="button" onclick="resetFilters()" class="text-xs font-medium text-slate-500 hover:text-slate-900" data-i18n="btnReset">Reset</button>
+        </div>
       </div>
 
       <!-- 6 Minimalist KPI Cards -->
@@ -315,7 +322,7 @@
           <div class="flex items-start justify-between gap-2 mb-3">
             <div>
               <h3 class="text-sm font-heading font-bold text-slate-900" data-i18n="chartBldTitle">Efisiensi &amp; Output per Gedung</h3>
-              <p class="text-xs text-slate-500 mt-0.5" data-i18n="chartBldSub">Perbandingan berdampingan Efisiensi % (biru) dan Total Output (hijau)</p>
+              <p class="text-xs text-slate-500 mt-0.5" data-i18n="chartBldSub">Perbandingan Efisiensi % (biru) & Output (hijau) — klik batang untuk filter gedung</p>
             </div>
           </div>
           <div class="relative h-[285px]">
@@ -328,12 +335,20 @@
           <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
             <div>
               <h3 class="text-sm font-heading font-bold text-slate-900" data-i18n="chartTrendTitle">Tren Efisiensi &amp; Output</h3>
-              <p id="chartTrendSub" class="text-xs text-slate-500 mt-0.5" data-i18n="chartTrendSub">Pergerakan Efisiensi % (garis) dan volume Output (batang)</p>
+              <p id="chartTrendSub" class="text-xs text-slate-500 mt-0.5" data-i18n="chartTrendSub">Klik titik atau batang tanggal untuk memfilter seluruh dashboard</p>
             </div>
-            <div class="inline-flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px]">
-              <button type="button" id="granD" onclick="setTrendGranularity('D')" class="px-2 py-0.5 rounded-md font-medium text-slate-600">Harian</button>
-              <button type="button" id="granW" onclick="setTrendGranularity('W')" class="px-2 py-0.5 rounded-md font-semibold bg-white text-slate-900 shadow-xs">Mingguan</button>
-              <button type="button" id="granM" onclick="setTrendGranularity('M')" class="px-2 py-0.5 rounded-md font-medium text-slate-600">Bulanan</button>
+            <div class="flex items-center gap-2 flex-wrap">
+              <button type="button" id="trendFilterPill" onclick="clearTrendSelection()"
+                      class="hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[11px] font-semibold transition tnum"
+                      title="Klik untuk hapus filter tanggal">
+                <span id="trendFilterPillText"></span>
+                <span class="font-bold">×</span>
+              </button>
+              <div class="inline-flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px]">
+                <button type="button" id="granD" onclick="setTrendGranularity('D')" class="px-2 py-0.5 rounded-md font-medium text-slate-600">Harian</button>
+                <button type="button" id="granW" onclick="setTrendGranularity('W')" class="px-2 py-0.5 rounded-md font-semibold bg-white text-slate-900 shadow-xs">Mingguan</button>
+                <button type="button" id="granM" onclick="setTrendGranularity('M')" class="px-2 py-0.5 rounded-md font-medium text-slate-600">Bulanan</button>
+              </div>
             </div>
           </div>
           <div class="relative h-[285px]">
@@ -801,8 +816,10 @@ const STATE = {
     nonMachineOpBays: [],
     unmappedProdBays: []
   },
+  baseFilteredProd: [],
   filteredProd: [],
   filteredOps: [],
+  selectedTrendBucket: null,
   charts: {},
   tplSelectedSheets: new Set([
     "Production_Shift_Log",
@@ -846,8 +863,8 @@ const I18N = {
     btnOpenChecker: "Buka Pemeriksa Data", lblPeriod: "Periode:", btnReset: "Reset",
     kpiOle: "OLE / OEE %", kpiEff: "Efisiensi Kerja %", kpiUtil: "Utilisasi Kerja %",
     kpiScrap: "Rasio Scrap %", kpiOutHr: "Output / Jam", kpiOps: "Operator & Mesin",
-    chartBldTitle: "Efisiensi & Output per Gedung", chartBldSub: "Perbandingan berdampingan Efisiensi % (biru) dan Total Output (hijau)",
-    chartTrendTitle: "Tren Efisiensi & Output", chartTrendSub: "Pergerakan Efisiensi % (garis) dan volume Output (batang)",
+    chartBldTitle: "Efisiensi & Output per Gedung", chartBldSub: "Perbandingan Efisiensi % (biru) & Output (hijau) — klik batang untuk filter gedung",
+    chartTrendTitle: "Tren Efisiensi & Output", chartTrendSub: "Klik titik atau batang tanggal untuk memfilter seluruh dashboard",
     chartColorTitle: "Distribusi 8 Kategori Jam Warna (Downtime Breakdown)",
     chartColorSub: "Kategori resmi Andon Albéa: Running, Non Quality, Unclassified, Org Dysfunct., Planned Stop, Breakdown, Micro Stop, SMED",
     workforceTitle: "Komposisi Status Karyawan & Skill", workforceSub: "Klik kategori untuk cari & lihat daftar operator",
@@ -879,8 +896,8 @@ const I18N = {
     btnOpenChecker: "Open Data Checker", lblPeriod: "Period:", btnReset: "Reset",
     kpiOle: "OLE / OEE %", kpiEff: "Labor Efficiency %", kpiUtil: "Labor Utilization %",
     kpiScrap: "Scrap Rate %", kpiOutHr: "Output / Hour", kpiOps: "Operators & Machines",
-    chartBldTitle: "Efficiency & Output by Building", chartBldSub: "Side-by-side comparison of Efficiency % (blue) and Total Output (green)",
-    chartTrendTitle: "Efficiency & Output Trend", chartTrendSub: "Efficiency % movement (line) over Output volume (bars)",
+    chartBldTitle: "Efficiency & Output by Building", chartBldSub: "Efficiency % (blue) & Output (green) — click any bar to filter building",
+    chartTrendTitle: "Efficiency & Output Trend", chartTrendSub: "Click any point or bar to cross-filter the entire dashboard",
     chartColorTitle: "8 Color-Hour Categories (Downtime Breakdown)",
     chartColorSub: "Official Albéa Andon categories: Running, Non Quality, Unclassified, Org Dysfunct., Planned Stop, Breakdown, Micro Stop, SMED",
     workforceTitle: "Workforce Status & Skill Breakdown", workforceSub: "Click any group to search & inspect operators",
@@ -1311,7 +1328,61 @@ function populateFilterDropdowns(preserve) {
   }
 }
 
+function getTrendBucketRange(gran, key) {
+  if (!key) return null;
+  if (gran === "D") {
+    return { gran, key, from: key, to: key, label: key };
+  }
+  if (gran === "W") {
+    const parts = key.split("-").map(Number);
+    const startUtc = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+    const endUtc = new Date(startUtc.getTime() + 6 * 86400000);
+    const to = endUtc.toISOString().slice(0, 10);
+    return { gran, key, from: key, to, label: `${key.slice(5)} – ${to.slice(5)}` };
+  }
+  if (gran === "M") {
+    const parts = key.split("-").map(Number);
+    const lastDay = new Date(Date.UTC(parts[0], parts[1], 0)).toISOString().slice(0, 10);
+    return { gran, key, from: `${key}-01`, to: lastDay, label: key };
+  }
+  return null;
+}
+
+function toggleTrendBucket(gran, key) {
+  if (STATE.selectedTrendBucket && STATE.selectedTrendBucket.gran === gran && STATE.selectedTrendBucket.key === key) {
+    STATE.selectedTrendBucket = null;
+  } else {
+    STATE.selectedTrendBucket = getTrendBucketRange(gran, key);
+  }
+  applyFilters();
+}
+
+function clearTrendSelection() {
+  if (!STATE.selectedTrendBucket) return;
+  STATE.selectedTrendBucket = null;
+  applyFilters();
+}
+
+function updateTrendSelectionUI() {
+  const sel = STATE.selectedTrendBucket;
+  const pill = document.getElementById("trendFilterPill");
+  const pillTxt = document.getElementById("trendFilterPillText");
+  const topChip = document.getElementById("activeTrendChipTop");
+  const topTxt = document.getElementById("activeTrendChipTopText");
+  const prefix = STATE.lang === "ID" ? "Terpilih: " : "Selected: ";
+
+  if (pill && pillTxt) {
+    pill.classList.toggle("hidden", !sel);
+    if (sel) pillTxt.textContent = sel.label;
+  }
+  if (topChip && topTxt) {
+    topChip.classList.toggle("hidden", !sel);
+    if (sel) topTxt.textContent = `${prefix}${sel.label}`;
+  }
+}
+
 function resetFilters() {
+  STATE.selectedTrendBucket = null;
   populateFilterDropdowns(false);
   applyFilters();
 }
@@ -1337,7 +1408,7 @@ function applyFilters() {
     ? new Set(STATE.filteredOps.map(o => o.bay).filter(Boolean))
     : null;
 
-  STATE.filteredProd = STATE.production.filter(p => {
+  STATE.baseFilteredProd = STATE.production.filter(p => {
     if (dFrom && p.date && p.date < dFrom) return false;
     if (dTo && p.date && p.date > dTo) return false;
     if (bld !== "ALL" && p.bld !== bld) return false;
@@ -1350,6 +1421,20 @@ function applyFilters() {
     return true;
   });
 
+  if (STATE.selectedTrendBucket) {
+    const { from, to } = STATE.selectedTrendBucket;
+    const sub = STATE.baseFilteredProd.filter(p => p.date && p.date >= from && p.date <= to);
+    if (sub.length > 0) {
+      STATE.filteredProd = sub;
+    } else {
+      STATE.selectedTrendBucket = null;
+      STATE.filteredProd = STATE.baseFilteredProd;
+    }
+  } else {
+    STATE.filteredProd = STATE.baseFilteredProd;
+  }
+
+  updateTrendSelectionUI();
   STATE._opStatsCache = null;
   renderAll();
 }
@@ -1524,7 +1609,12 @@ const rightBarLabelPlugin = {
 
 function setTrendGranularity(g) {
   STATE.trendGranularity = g;
-  renderTrendChart();
+  if (STATE.selectedTrendBucket) {
+    STATE.selectedTrendBucket = null;
+    applyFilters();
+  } else {
+    renderTrendChart();
+  }
 }
 
 function renderOverviewCharts() {
@@ -1581,6 +1671,23 @@ function renderBuildingChart() {
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      onHover: (evt, elems) => {
+        if (evt.native && evt.native.target) {
+          evt.native.target.style.cursor = elems.length ? "pointer" : "default";
+        }
+      },
+      onClick: (evt, elems, chart) => {
+        if (!elems.length) return;
+        const clickedBld = chart.data.labels[elems[0].index];
+        const sel = document.getElementById("filterBuilding");
+        if (!sel || !clickedBld) return;
+        if (sel.value === clickedBld) {
+          sel.value = "ALL";
+        } else if ([...sel.options].some(o => o.value === clickedBld)) {
+          sel.value = clickedBld;
+        }
+        applyFilters();
+      },
       plugins: {
         legend: { position: "top", labels: { boxWidth: 12, font: { family: "Poppins", size: 11 } } },
         tooltip: {
@@ -1615,7 +1722,8 @@ function renderBuildingChart() {
 
 function renderTrendChart() {
   destroyChart("trend");
-  const uniqueDates = [...new Set(STATE.filteredProd.map(p => p.date).filter(Boolean))].sort();
+  const sourceRows = STATE.baseFilteredProd.length ? STATE.baseFilteredProd : STATE.filteredProd;
+  const uniqueDates = [...new Set(sourceRows.map(p => p.date).filter(Boolean))].sort();
   let gran = STATE.trendGranularity;
   if (gran === "AUTO") gran = uniqueDates.length > 45 ? "W" : "D";
 
@@ -1631,16 +1739,17 @@ function renderTrendChart() {
     if (!dateStr) return "";
     if (gran === "M") return dateStr.slice(0, 7);
     if (gran === "W") {
-      const d = new Date(dateStr + "T00:00:00");
-      const day = d.getDay() || 7;
-      d.setDate(d.getDate() - day + 1);
+      const parts = dateStr.split("-").map(Number);
+      const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+      const day = d.getUTCDay() || 7;
+      d.setUTCDate(d.getUTCDate() - day + 1);
       return d.toISOString().slice(0, 10);
     }
     return dateStr;
   };
 
   const groups = new Map();
-  STATE.filteredProd.forEach(p => {
+  sourceRows.forEach(p => {
     if (!p.date) return;
     const k = bucketKey(p.date);
     if (!groups.has(k)) groups.set(k, []);
@@ -1652,6 +1761,20 @@ function renderTrendChart() {
   const effSeries = keys.map(k => Number(calcMetrics(groups.get(k)).eff.toFixed(1)));
   const outSeries = keys.map(k => Math.round(calcMetrics(groups.get(k)).out));
 
+  const selKey = (STATE.selectedTrendBucket && STATE.selectedTrendBucket.gran === gran)
+    ? STATE.selectedTrendBucket.key
+    : null;
+
+  const basePointR = keys.length > 40 ? 0 : 2.5;
+  const pointRadii = keys.map(k => (selKey && k === selKey) ? 6 : basePointR);
+  const pointBgs = keys.map(k => (selKey && k === selKey) ? "#FFFFFF" : "#2563EB");
+  const pointBorderW = keys.map(k => (selKey && k === selKey) ? 2.5 : 1);
+  const barColors = keys.map(k => {
+    if (!selKey) return "#CBD5E1";
+    return k === selKey ? "#2563EB" : "rgba(203, 213, 225, 0.38)";
+  });
+  const barHoverColors = keys.map(k => (selKey && k === selKey) ? "#1D4ED8" : "#94A3B8");
+
   STATE.charts.trend = new Chart(document.getElementById("chartTrend"), {
     data: {
       labels,
@@ -1661,12 +1784,15 @@ function renderTrendChart() {
           label: STATE.lang === "ID" ? "Efisiensi %" : "Efficiency %",
           data: effSeries,
           yAxisID: "yEff",
-          borderColor: "#2563EB",
+          borderColor: selKey ? "rgba(37, 99, 235, 0.55)" : "#2563EB",
           backgroundColor: "rgba(37, 99, 235, 0.08)",
           borderWidth: 2.2,
           tension: 0.32,
-          pointRadius: keys.length > 40 ? 0 : 2.5,
-          pointHoverRadius: 5,
+          pointRadius: pointRadii,
+          pointBackgroundColor: pointBgs,
+          pointBorderColor: "#2563EB",
+          pointBorderWidth: pointBorderW,
+          pointHoverRadius: 6,
           fill: false,
           order: 1
         },
@@ -1675,8 +1801,8 @@ function renderTrendChart() {
           label: "Output",
           data: outSeries,
           yAxisID: "yOut",
-          backgroundColor: "#CBD5E1",
-          hoverBackgroundColor: "#94A3B8",
+          backgroundColor: barColors,
+          hoverBackgroundColor: barHoverColors,
           borderRadius: 4,
           order: 2
         }
@@ -1685,9 +1811,43 @@ function renderTrendChart() {
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      animation: { duration: 220 },
       interaction: { mode: "index", intersect: false },
+      onHover: (evt, elems, chart) => {
+        if (!evt.native || !evt.native.target) return;
+        const pts = chart.getElementsAtEventForMode(evt, "index", { intersect: false }, true);
+        evt.native.target.style.cursor = pts.length ? "pointer" : "default";
+      },
+      onClick: (evt, elems, chart) => {
+        const pts = chart.getElementsAtEventForMode(evt, "index", { intersect: false }, true);
+        if (!pts.length) return;
+        const idx = pts[0].index;
+        const clickedKey = keys[idx];
+        if (clickedKey) toggleTrendBucket(gran, clickedKey);
+      },
       plugins: {
-        legend: { position: "top", labels: { boxWidth: 12, font: { family: "Poppins", size: 11 } } }
+        legend: { position: "top", labels: { boxWidth: 12, font: { family: "Poppins", size: 11 } } },
+        tooltip: {
+          callbacks: {
+            title: items => {
+              if (!items.length) return "";
+              const k = keys[items[0].dataIndex];
+              const rng = getTrendBucketRange(gran, k);
+              return rng ? rng.label : items[0].label;
+            },
+            label: ctx => ctx.dataset.type === "line"
+              ? `${ctx.dataset.label}: ${ctx.parsed.y}%`
+              : `${ctx.dataset.label}: ${fmtNum(ctx.parsed.y)}`,
+            footer: items => {
+              if (!items.length) return "";
+              const k = keys[items[0].dataIndex];
+              if (selKey && k === selKey) {
+                return STATE.lang === "ID" ? "Klik lagi untuk hapus filter" : "Click again to clear filter";
+              }
+              return STATE.lang === "ID" ? "Klik untuk filter dashboard" : "Click to filter dashboard";
+            }
+          }
+        }
       },
       scales: {
         x: {
@@ -2757,8 +2917,8 @@ function exportLiveExcel() {
   const m = calcMetrics(STATE.filteredProd);
 
   const kpiRows = [{
-    Periode_Mulai: document.getElementById("filterDateFrom").value || "-",
-    Periode_Akhir: document.getElementById("filterDateTo").value || "-",
+    Periode_Mulai: (STATE.selectedTrendBucket && STATE.selectedTrendBucket.from) || document.getElementById("filterDateFrom").value || "-",
+    Periode_Akhir: (STATE.selectedTrendBucket && STATE.selectedTrendBucket.to) || document.getElementById("filterDateTo").value || "-",
     Gedung_Filter: document.getElementById("filterBuilding").value,
     Grup_Filter: document.getElementById("filterGroup").value,
     Status_Filter: document.getElementById("filterStatus").value,
@@ -2900,8 +3060,10 @@ function clearAllData() {
   STATE.skills = [];
   STATE.colorLegend = DEFAULT_ANDON_LEGEND.slice();
   STATE.bayMapping = [];
+  STATE.baseFilteredProd = [];
   STATE.filteredProd = [];
   STATE.filteredOps = [];
+  STATE.selectedTrendBucket = null;
   STATE.sourceMode = "EMPTY";
   STATE.cloudUpdatedAt = "";
   STATE._opStatsCache = null;
