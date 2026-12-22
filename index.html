@@ -187,6 +187,10 @@
 
     <!-- Empty Dropzone Hero (Visible when no data loaded) -->
     <section id="emptyStateHero" class="card p-8 sm:p-10 text-center mb-5">
+      <div id="cloudLoadingBanner" class="hidden max-w-md mx-auto mb-5 px-4 py-2.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-xs font-medium flex items-center justify-center gap-2.5">
+        <span class="w-3.5 h-3.5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin shrink-0"></span>
+        <span id="cloudLoadingText">Memuat data terbaru dari Live Cloud...</span>
+      </div>
       <div class="max-w-xl mx-auto">
         <div class="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-3 text-lg font-bold">↑</div>
         <h2 class="text-lg font-heading font-bold text-slate-900" data-i18n="heroTitle">Tarik &amp; Lepaskan File Excel Produksi / HR di Sini</h2>
@@ -614,7 +618,7 @@
             </div>
           </div>
           <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <button type="button" onclick="pullFromSupabase(true)" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold">
+            <button type="button" onclick="pullFromSupabase(true, true)" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold">
               Tarik Ulang Live Cloud
             </button>
             <button type="button" onclick="clearLocalCache()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 border border-slate-200 text-rose-600 text-xs font-semibold">
@@ -779,6 +783,9 @@ const STATE = {
   wfSearch: "",
   wfSort: "eff_desc",
   sourceMode: "EMPTY",
+  cloudUpdatedAt: "",
+  _opStatsCache: null,
+  _attLoading: false,
   adminUnlocked: false,
   filesMeta: [],
   production: [],
@@ -954,7 +961,7 @@ function switchTab(tabId) {
   if (tabId === "tab-overview") renderOverviewCharts();
   if (tabId === "tab-ops") renderOpsTab();
   if (tabId === "tab-checker") renderDataChecker();
-  if (tabId === "tab-builder") renderTemplatePreview();
+  if (tabId === "tab-builder") { renderTemplateControls(); renderTemplatePreview(); }
 }
 
 /* ============================================================================
@@ -985,6 +992,9 @@ function numVal(v) {
 }
 
 function normStr(v) { return v === null || v === undefined ? "" : String(v).trim(); }
+function escJsAttr(v) {
+  return String(v ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/"/g, "&quot;");
+}
 
 function extractBay(mchName, fallbackMachine) {
   const s = normStr(mchName) || normStr(fallbackMachine);
@@ -1061,22 +1071,25 @@ async function handleFiles(fileList) {
   let loadedCount = 0;
   let unrecognizedSheets = [];
 
+  showToast(STATE.lang === "ID" ? `Membaca ${files.length} file...` : `Reading ${files.length} file(s)...`);
+  await new Promise(r => setTimeout(r, 20));
+
   for (const file of files) {
     try {
       const buf = await file.arrayBuffer();
       const wb = XLSX.read(buf, { type: "array", cellDates: true });
-      wb.SheetNames.forEach(sheetName => {
-        if (sheetName.toLowerCase().includes("readme") || sheetName.toLowerCase().includes("panduan")) return;
+      for (const sheetName of wb.SheetNames) {
+        if (sheetName.toLowerCase().includes("readme") || sheetName.toLowerCase().includes("panduan")) continue;
         const ws = wb.Sheets[sheetName];
         const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: true });
-        if (aoa.length < 2) return;
+        if (aoa.length < 2) continue;
         const hdrIdx = findHeaderRow(aoa);
         const headers = (aoa[hdrIdx] || []).map(h => normStr(h));
         const type = classifySheet(headers);
-        if (type === "ignore") return;
+        if (type === "ignore") continue;
         if (type === "unknown") {
           unrecognizedSheets.push(`${file.name} [${sheetName}]`);
-          return;
+          continue;
         }
 
         const objects = [];
@@ -1089,7 +1102,8 @@ async function handleFiles(fileList) {
         }
         ingestTable(type, objects, `${file.name}${wb.SheetNames.length > 1 ? " (" + sheetName + ")" : ""}`, headers.filter(Boolean));
         loadedCount++;
-      });
+        await new Promise(r => setTimeout(r, 0));
+      }
     } catch (err) {
       console.error(err);
       showToast(`Error reading ${file.name}: ${err.message}`, true);
@@ -1098,10 +1112,11 @@ async function handleFiles(fileList) {
 
   if (loadedCount > 0) {
     STATE.sourceMode = "LOCAL";
+    STATE.cloudUpdatedAt = "";
     recomputeHygiene();
     populateFilterDropdowns(false);
     applyFilters();
-    await saveToIndexedDB();
+    scheduleSaveToIndexedDB();
     updateSyncIndicators();
     showToast(STATE.lang === "ID" ? `Berhasil memuat ${loadedCount} tabel dari file.` : `Successfully loaded ${loadedCount} tables.`);
   } else if (unrecognizedSheets.length > 0) {
@@ -1168,7 +1183,7 @@ function ingestTable(type, rows, sourceName, cols) {
       const oeePct = oeeRaw > 1.5 ? oeeRaw : (oeeRaw > 0 ? oeeRaw * 100 : 0);
 
       parsed.push({
-        date, machine, bay, bld, mchName: mchName || machine, group, emplId,
+        date, machine, bay, bld, mchName: mchName || machine, group, emplId, _nk: normNik(emplId),
         targetQty, output, scrap, cvtStd, cvtAct, ctStd, ctAct,
         green, orange, grey, white, blue, red, purple, yellow,
         totalHr, timeB: timeB || totalHr, stdHr, oeePct, setupMin
@@ -1187,7 +1202,7 @@ function ingestTable(type, rows, sourceName, cols) {
       const title = normStr(getCol(r, ["Jabatan", "Job Title"]));
       const tenureY = numVal(getCol(r, ["Join Period (year)", "Tenure", "Masa Kerja"]));
       const skill = normStr(getCol(r, ["Skill", "Skill_Tier", "Level"])).toUpperCase();
-      return { id, name, status, bay, bld, group, title, tenureY, skill };
+      return { id, _nk: normNik(id), name, status, bay, bld, group, title, tenureY, skill };
     }).filter(o => o.id || o.name);
   } else if (type === "attendance") {
     STATE.attendance = rows.map(r => ({
@@ -1308,7 +1323,7 @@ function applyFilters() {
   const grp = document.getElementById("filterGroup").value;
   const sts = document.getElementById("filterStatus").value;
 
-  const opById = new Map(STATE.operators.map(o => [normNik(o.id), o]));
+  const opById = new Map(STATE.operators.map(o => [o._nk || normNik(o.id), o]));
   const hasShiftProd = STATE.production.some(p => p.group || p.emplId);
 
   STATE.filteredOps = STATE.operators.filter(o => {
@@ -1327,11 +1342,15 @@ function applyFilters() {
     if (dTo && p.date && p.date > dTo) return false;
     if (bld !== "ALL" && p.bld !== bld) return false;
     if (grp !== "ALL" && hasShiftProd && p.group && p.group !== grp) return false;
-    if (sts !== "ALL" && p.emplId && opById.has(normNik(p.emplId)) && opById.get(normNik(p.emplId)).status !== sts) return false;
+    if (sts !== "ALL" && p.emplId) {
+      const pnk = p._nk || normNik(p.emplId);
+      if (opById.has(pnk) && opById.get(pnk).status !== sts) return false;
+    }
     if (allowedBays && allowedBays.size && !allowedBays.has(p.bay)) return false;
     return true;
   });
 
+  STATE._opStatsCache = null;
   renderAll();
 }
 
@@ -1361,6 +1380,18 @@ function calcMetrics(rows) {
 /* ============================================================================
  * 5. MASTER RENDERING & UPGRADED CHARTS
  * ==========================================================================*/
+function updateCheckerBadgeFast() {
+  let ready = 0;
+  if (STATE.production.length > 0) ready++;
+  if (STATE.operators.length > 0) ready++;
+  if (STATE.attendance.length > 0) ready++;
+  if (STATE.skills.length > 0 || STATE.operators.some(o => o.skill)) ready++;
+  if (STATE.colorLegend.length > 0) ready++;
+  if (STATE.bayMapping.length > 0) ready++;
+  const badge = document.getElementById("checkerBadge");
+  if (badge) badge.textContent = `${ready}/6`;
+}
+
 function renderAll() {
   const hasData = STATE.production.length > 0 || STATE.operators.length > 0;
   document.getElementById("emptyStateHero").classList.toggle("hidden", hasData);
@@ -1368,11 +1399,14 @@ function renderAll() {
 
   renderFileBar();
   renderKPIs();
+  updateCheckerBadgeFast();
   if (STATE.activeTab === "tab-overview") renderOverviewCharts();
-  if (STATE.activeTab === "tab-ops") renderOpsTab();
-  renderDataChecker();
-  renderTemplateControls();
-  renderTemplatePreview();
+  else if (STATE.activeTab === "tab-ops") renderOpsTab();
+  else if (STATE.activeTab === "tab-checker") renderDataChecker();
+  else if (STATE.activeTab === "tab-builder") {
+    renderTemplateControls();
+    renderTemplatePreview();
+  }
 }
 
 function renderFileBar() {
@@ -1821,7 +1855,7 @@ function renderWorkforceAccordionRows() {
   }
 
   listEl.innerHTML = ops.slice(0, 150).map(o => `
-    <button type="button" onclick="openOperatorModal('${o.id.replace(/'/g, "\'")}')"
+    <button type="button" onclick="openOperatorModal('${escJsAttr(o.id)}')"
             class="w-full text-left px-2.5 py-1.5 hover:bg-blue-50/70 transition flex items-center justify-between gap-2">
       <div class="min-w-0">
         <div class="text-[11px] font-semibold text-slate-800 truncate">${o.name || o.id}</div>
@@ -1910,7 +1944,7 @@ function renderWorkforceSummary() {
     const scrVal = (v.outSum + v.scrapSum) > 0 ? (v.scrapSum / (v.outSum + v.scrapSum)) * 100 : null;
     const scr = scrVal !== null ? scrVal.toFixed(2) + "%" : "—";
     const isOpen = STATE.wfOpenKey === k;
-    const safeKey = k.replace(/\/g, "\\").replace(/'/g, "\'");
+    const safeKey = escJsAttr(k);
 
     return `
       <div class="rounded-xl border transition ${isOpen ? 'border-blue-200 bg-white shadow-xs' : 'border-slate-100 bg-slate-50/90 hover:border-slate-200'}">
@@ -2030,35 +2064,51 @@ function renderWorkforceSummary() {
  * 6. TAB 2: OPERATORS & MACHINES DIAGNOSTICS (WITH CLUSTER SLIDER MODAL)
  * ==========================================================================*/
 function buildOperatorPerformance() {
+  if (STATE._opStatsCache) return STATE._opStatsCache;
   const byEmpl = new Map();
   const byBay = new Map();
-  STATE.filteredProd.forEach(p => {
+  const fp = STATE.filteredProd;
+  for (let i = 0; i < fp.length; i++) {
+    const p = fp[i];
     if (p.emplId) {
-      const nk = normNik(p.emplId);
-      if (!byEmpl.has(nk)) byEmpl.set(nk, []);
-      byEmpl.get(nk).push(p);
+      const nk = p._nk || normNik(p.emplId);
+      let arr = byEmpl.get(nk);
+      if (!arr) { arr = []; byEmpl.set(nk, arr); }
+      arr.push(p);
     }
     if (p.bay) {
-      if (!byBay.has(p.bay)) byBay.set(p.bay, []);
-      byBay.get(p.bay).push(p);
+      let arr = byBay.get(p.bay);
+      if (!arr) { arr = []; byBay.set(p.bay, arr); }
+      arr.push(p);
     }
-  });
+  }
 
   const opsPerBay = new Map();
-  STATE.filteredOps.forEach(o => {
-    if (o.bay) opsPerBay.set(o.bay, (opsPerBay.get(o.bay) || 0) + 1);
-  });
+  for (let i = 0; i < STATE.filteredOps.length; i++) {
+    const b = STATE.filteredOps[i].bay;
+    if (b) opsPerBay.set(b, (opsPerBay.get(b) || 0) + 1);
+  }
 
-  return STATE.filteredOps.map(o => {
-    let rows = byEmpl.get(normNik(o.id));
+  const bayMetricsCache = new Map();
+  const res = STATE.filteredOps.map(o => {
+    const nk = o._nk || normNik(o.id);
+    let rows = byEmpl.get(nk);
     let direct = true;
     let divisor = 1;
-    if (!rows || !rows.length) {
+    let m;
+    if (rows && rows.length) {
+      m = calcMetrics(rows);
+    } else {
       rows = byBay.get(o.bay) || [];
       direct = false;
       divisor = Math.max(1, opsPerBay.get(o.bay) || 1);
+      if (o.bay && bayMetricsCache.has(o.bay)) {
+        m = bayMetricsCache.get(o.bay);
+      } else {
+        m = calcMetrics(rows);
+        if (o.bay) bayMetricsCache.set(o.bay, m);
+      }
     }
-    const m = calcMetrics(rows);
     return {
       ...o,
       hasProd: rows.length > 0,
@@ -2071,6 +2121,8 @@ function buildOperatorPerformance() {
       green: m.green / divisor
     };
   });
+  STATE._opStatsCache = res;
+  return res;
 }
 
 function renderOpsTab() {
@@ -2099,7 +2151,7 @@ function renderOpsTab() {
     tbody.innerHTML = `<tr><td colspan="9" class="text-center text-slate-400 py-8">Belum ada data operator.</td></tr>`;
   } else {
     tbody.innerHTML = list.slice(0, 250).map(o => `
-      <tr class="cursor-pointer" onclick="openOperatorModal('${o.id.replace(/'/g, "\\'")}')">
+      <tr class="cursor-pointer" onclick="openOperatorModal('${escJsAttr(o.id)}')">
         <td class="font-medium tnum">${o.id}</td>
         <td class="font-semibold text-slate-900">${o.name}</td>
         <td><span class="px-2 py-0.5 rounded-full text-[11px] font-medium ${o.status.toLowerCase().includes('harian') ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-700'}">${o.status}</span></td>
@@ -2764,21 +2816,33 @@ function openIDB() {
   });
 }
 
+let _idbSaveTimer = null;
+function scheduleSaveToIndexedDB() {
+  clearTimeout(_idbSaveTimer);
+  _idbSaveTimer = setTimeout(() => { saveToIndexedDB(); }, 80);
+}
+
 async function saveToIndexedDB() {
   try {
     const db = await openIDB();
-    const tx = db.transaction(IDB_STORE, "readwrite");
-    tx.objectStore(IDB_STORE).put({
+    const packed = packCompactV2();
+    const record = {
+      format: "compact_idb_v2",
       savedAt: new Date().toLocaleString("id-ID"),
+      cloudUpdatedAt: STATE.cloudUpdatedAt || "",
+      sourceMode: STATE.sourceMode,
+      dict: packed.dict,
+      prodTuples: packed.prodTuples,
+      opTuples: packed.opTuples,
+      attTuples: packed.attTuples,
       filesMeta: STATE.filesMeta,
-      production: STATE.production,
-      operators: STATE.operators,
-      attendance: STATE.attendance,
       skills: STATE.skills,
       colorLegend: STATE.colorLegend,
       bayMapping: STATE.bayMapping,
       audit: STATE.audit
-    }, "latest");
+    };
+    const tx = db.transaction(IDB_STORE, "readwrite");
+    tx.objectStore(IDB_STORE).put(record, "latest");
   } catch (e) { console.warn("IDB save failed:", e); }
 }
 
@@ -2792,6 +2856,30 @@ async function loadFromIndexedDB() {
       req.onerror = () => resolve(null);
     });
   } catch (e) { return null; }
+}
+
+function hydrateFromCachedRecord(cached) {
+  if (!cached) return false;
+  if (cached.format === "compact_idb_v2" && cached.dict) {
+    unpackCompactV2(cached, [cached.prodTuples || []], cached.attTuples && cached.attTuples.length ? [cached.attTuples] : []);
+    STATE.cloudUpdatedAt = cached.cloudUpdatedAt || "";
+    STATE.sourceMode = cached.sourceMode === "SUPABASE" ? "SUPABASE" : "LOCAL";
+    return STATE.production.length > 0 || STATE.operators.length > 0;
+  }
+  if ((cached.production && cached.production.length) || (cached.operators && cached.operators.length)) {
+    STATE.filesMeta = cached.filesMeta || [];
+    STATE.production = (cached.production || []).map(p => ({ ...p, _nk: p._nk || normNik(p.emplId) }));
+    STATE.operators = (cached.operators || []).map(o => ({ ...o, _nk: o._nk || normNik(o.id) }));
+    STATE.attendance = cached.attendance || [];
+    STATE.skills = cached.skills || [];
+    STATE.colorLegend = (cached.colorLegend && cached.colorLegend.length) ? cached.colorLegend : DEFAULT_ANDON_LEGEND.slice();
+    STATE.bayMapping = cached.bayMapping || [];
+    STATE.audit = cached.audit || STATE.audit;
+    STATE.cloudUpdatedAt = cached.cloudUpdatedAt || "";
+    STATE.sourceMode = "LOCAL";
+    return true;
+  }
+  return false;
 }
 
 async function clearLocalCache() {
@@ -2815,6 +2903,8 @@ function clearAllData() {
   STATE.filteredProd = [];
   STATE.filteredOps = [];
   STATE.sourceMode = "EMPTY";
+  STATE.cloudUpdatedAt = "";
+  STATE._opStatsCache = null;
   clearLocalCache();
   populateFilterDropdowns(false);
   renderAll();
@@ -2918,6 +3008,22 @@ function packCompactV2() {
   return { dict, prodTuples, opTuples, attTuples };
 }
 
+function unpackAttendanceChunks(d, attChunkArrays) {
+  const allAtt = [];
+  const attSt = (d && d.attStatuses) || [];
+  for (let c = 0; c < attChunkArrays.length; c++) {
+    const arr = attChunkArrays[c] || [];
+    for (let i = 0; i < arr.length; i++) {
+      const t = arr[i];
+      allAtt.push({
+        date: d.dates[t[0]] || "", id: d.empls[t[1]] || "", group: d.groups[t[2]] || "",
+        bay: d.bays[t[3]] || "", paidHr: t[4] || 0, otHr: t[5] || 0, status: attSt[t[6]] || "Present"
+      });
+    }
+  }
+  return allAtt;
+}
+
 function unpackCompactV2(manifestPayload, chunkArrays, attChunkArrays = []) {
   const d = manifestPayload.dict;
   STATE.filesMeta = manifestPayload.filesMeta || [];
@@ -2928,39 +3034,34 @@ function unpackCompactV2(manifestPayload, chunkArrays, attChunkArrays = []) {
   STATE.bayMapping = manifestPayload.bayMapping || [];
   STATE.audit = manifestPayload.audit || STATE.audit;
 
+  const emplNorm = (d.empls || []).map(normNik);
   STATE.operators = (manifestPayload.opTuples || []).map(t => ({
-    id: t[0], name: t[1], status: d.statuses[t[2]] || "", bay: d.bays[t[3]] || "",
+    id: t[0], _nk: normNik(t[0]), name: t[1], status: d.statuses[t[2]] || "", bay: d.bays[t[3]] || "",
     bld: d.blds[t[4]] || "", group: d.groups[t[5]] || "", title: t[6] || "", tenureY: t[7] || 0, skill: d.skills[t[8]] || ""
   }));
 
   const allProd = [];
-  chunkArrays.forEach(arr => {
-    (arr || []).forEach(t => {
+  for (let c = 0; c < chunkArrays.length; c++) {
+    const arr = chunkArrays[c] || [];
+    for (let i = 0; i < arr.length; i++) {
+      const t = arr[i];
       allProd.push({
         date: d.dates[t[0]] || "", machine: d.machines[t[1]] || "", bay: d.bays[t[2]] || "",
         bld: d.blds[t[3]] || "", mchName: d.mchNames[t[4]] || "", group: d.groups[t[5]] || "",
-        emplId: d.empls[t[6]] || "", targetQty: t[7], output: t[8], scrap: t[9],
+        emplId: d.empls[t[6]] || "", _nk: emplNorm[t[6]] || "",
+        targetQty: t[7], output: t[8], scrap: t[9],
         cvtStd: t[10], cvtAct: t[11], ctStd: t[12], ctAct: t[13],
         green: t[14], orange: t[15], grey: t[16], white: t[17],
         blue: t[18], red: t[19], purple: t[20], yellow: t[21],
         totalHr: t[22], timeB: t[23], stdHr: t[24], oeePct: t[25], setupMin: t[26]
       });
-    });
-  });
+    }
+  }
   STATE.production = allProd;
+  STATE._opStatsCache = null;
 
   if (attChunkArrays && attChunkArrays.length) {
-    const allAtt = [];
-    const attSt = d.attStatuses || [];
-    attChunkArrays.forEach(arr => {
-      (arr || []).forEach(t => {
-        allAtt.push({
-          date: d.dates[t[0]] || "", id: d.empls[t[1]] || "", group: d.groups[t[2]] || "",
-          bay: d.bays[t[3]] || "", paidHr: t[4] || 0, otHr: t[5] || 0, status: attSt[t[6]] || "Present"
-        });
-      });
-    });
-    STATE.attendance = allAtt;
+    STATE.attendance = unpackAttendanceChunks(d, attChunkArrays);
   } else {
     STATE.attendance = manifestPayload.attendance || [];
   }
@@ -3047,14 +3148,17 @@ async function publishToSupabase() {
       bayMapping: STATE.bayMapping,
       audit: STATE.audit
     };
+    const pubTs = new Date().toISOString();
     const mRes = await fetch(`${url}/rest/v1/labour_snapshots?on_conflict=id`, {
       method: "POST",
       headers: sbHeaders(key),
-      body: JSON.stringify({ id: "default_manifest", payload: manifestPayload, updated_at: new Date().toISOString() })
+      body: JSON.stringify({ id: "default_manifest", payload: manifestPayload, updated_at: pubTs })
     });
     if (!mRes.ok) throw new Error(`HTTP ${mRes.status}: ${await mRes.text()}`);
 
     STATE.sourceMode = "SUPABASE";
+    STATE.cloudUpdatedAt = pubTs;
+    scheduleSaveToIndexedDB();
     updateSyncIndicators();
     showToast(`Berhasil publikasikan ${fmtNum(STATE.production.length)} produksi & ${fmtNum(STATE.attendance.length)} absensi ke Supabase!`);
   } catch (err) {
@@ -3066,45 +3170,128 @@ async function publishToSupabase() {
   }
 }
 
-async function pullFromSupabase(notify = false) {
+function setCloudLoadingUI(isLoading, text = "") {
+  const banner = document.getElementById("cloudLoadingBanner");
+  const bTxt = document.getElementById("cloudLoadingText");
+  const dot = document.getElementById("syncDot");
+  const lbl = document.getElementById("syncLabel");
+  if (banner) banner.classList.toggle("hidden", !isLoading);
+  if (bTxt && text) bTxt.textContent = text;
+  if (isLoading && dot && lbl) {
+    dot.className = "w-2 h-2 rounded-full bg-amber-400 animate-pulse";
+    lbl.textContent = text || "Memuat Cloud...";
+  }
+}
+
+async function fetchWithTimeout(resource, options = {}, timeoutMs = 15000) {
+  const ctrl = new AbortController();
+  const id = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(resource, { ...options, signal: ctrl.signal });
+  } finally {
+    clearTimeout(id);
+  }
+}
+
+async function pullFromSupabase(notify = false, forceDownload = false) {
   const { url, key } = getSupabaseConfig();
   if (!url || !key) return false;
   try {
-    const res = await fetch(`${url}/rest/v1/labour_snapshots?id=eq.default_manifest&select=payload,updated_at`, { headers: sbHeaders(key) });
+    // Fast ~100-byte version check first when local cache is already displayed
+    if (!forceDownload && STATE.cloudUpdatedAt && (STATE.production.length || STATE.operators.length)) {
+      const chk = await fetchWithTimeout(
+        `${url}/rest/v1/labour_snapshots?id=eq.default_manifest&select=updated_at`,
+        { headers: sbHeaders(key) },
+        8000
+      );
+      if (chk.ok) {
+        const metaRows = await chk.json();
+        const remoteTs = metaRows[0] && metaRows[0].updated_at;
+        if (remoteTs && remoteTs === STATE.cloudUpdatedAt) {
+          STATE.sourceMode = "SUPABASE";
+          updateSyncIndicators();
+          if (notify) showToast("Data sudah versi Live Cloud terbaru.");
+          return true;
+        }
+      }
+    }
+
+    setCloudLoadingUI(true, "Menarik manifest Live Cloud...");
+    const res = await fetchWithTimeout(
+      `${url}/rest/v1/labour_snapshots?id=eq.default_manifest&select=payload,updated_at`,
+      { headers: sbHeaders(key) },
+      18000
+    );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const rows = await res.json();
     if (!rows.length || !rows[0].payload) {
+      setCloudLoadingUI(false);
       if (notify) showToast("Belum ada snapshot live di Supabase.");
       return false;
     }
+
+    const remoteTs = rows[0].updated_at || "";
     const mf = rows[0].payload;
     if (mf.format === "compact_v2") {
       const count = mf.chunkCount || 0;
       const attCount = mf.attChunkCount || 0;
+
+      // Stage 1: Fetch production chunks in parallel and paint dashboard IMMEDIATELY
+      let doneProd = 0;
+      setCloudLoadingUI(true, `Memuat produksi (0/${count})...`);
       const chunkReqs = Array.from({ length: count }, (_, i) =>
-        fetch(`${url}/rest/v1/labour_snapshots?id=eq.default_chunk_${i}&select=payload`, { headers: sbHeaders(key) })
+        fetchWithTimeout(`${url}/rest/v1/labour_snapshots?id=eq.default_chunk_${i}&select=payload`, { headers: sbHeaders(key) }, 25000)
           .then(r => r.json())
-          .then(d => (d[0] && d[0].payload && d[0].payload.rows) || [])
+          .then(d => {
+            doneProd++;
+            setCloudLoadingUI(true, `Memuat produksi (${doneProd}/${count})...`);
+            return (d[0] && d[0].payload && d[0].payload.rows) || [];
+          })
       );
-      const attReqs = Array.from({ length: attCount }, (_, i) =>
-        fetch(`${url}/rest/v1/labour_snapshots?id=eq.default_att_chunk_${i}&select=payload`, { headers: sbHeaders(key) })
-          .then(r => r.json())
-          .then(d => (d[0] && d[0].payload && d[0].payload.rows) || [])
-      );
-      const [chunks, attChunks] = await Promise.all([Promise.all(chunkReqs), Promise.all(attReqs)]);
-      unpackCompactV2(mf, chunks, attChunks);
+      const chunks = await Promise.all(chunkReqs);
+
+      unpackCompactV2(mf, chunks, []);
       STATE.sourceMode = "SUPABASE";
+      STATE.cloudUpdatedAt = remoteTs;
       recomputeHygiene();
       populateFilterDropdowns(false);
       applyFilters();
-      await saveToIndexedDB();
+      setCloudLoadingUI(false);
       updateSyncIndicators();
+
       if (notify) showToast(`Berhasil menarik ${fmtNum(STATE.production.length)} baris live dari Supabase!`);
+
+      // Stage 2: Load attendance chunks silently in the background (doesn't block UI!)
+      if (attCount > 0) {
+        STATE._attLoading = true;
+        Promise.all(
+          Array.from({ length: attCount }, (_, i) =>
+            fetchWithTimeout(`${url}/rest/v1/labour_snapshots?id=eq.default_att_chunk_${i}&select=payload`, { headers: sbHeaders(key) }, 25000)
+              .then(r => r.json())
+              .then(d => (d[0] && d[0].payload && d[0].payload.rows) || [])
+          )
+        ).then(attChunks => {
+          STATE.attendance = unpackAttendanceChunks(mf.dict, attChunks);
+          STATE._attLoading = false;
+          updateCheckerBadgeFast();
+          if (STATE.activeTab === "tab-checker") renderDataChecker();
+          scheduleSaveToIndexedDB();
+        }).catch(err => {
+          STATE._attLoading = false;
+          console.warn("Background attendance fetch skipped:", err);
+          scheduleSaveToIndexedDB();
+        });
+      } else {
+        scheduleSaveToIndexedDB();
+      }
       return true;
     }
   } catch (err) {
     console.warn("Supabase pull skipped:", err);
     if (notify) showToast(`Gagal menarik dari Supabase: ${err.message}`, true);
+  } finally {
+    setCloudLoadingUI(false);
+    updateSyncIndicators();
   }
   return false;
 }
@@ -3117,7 +3304,7 @@ async function saveAndPullSupabase() {
   localStorage.setItem("lm_sb_key", key);
   document.getElementById("sbUrlInput").value = url;
   updateSyncIndicators();
-  await pullFromSupabase(true);
+  await pullFromSupabase(true, true);
 }
 
 function copySupabaseSql() {
@@ -3178,6 +3365,7 @@ function loadSampleDemo() {
     ops.push({
       id: i % 2 === 0 ? `0020${100 + i}` : `K005${200 + i}B`,
       name: `OPERATOR ${String(i).padStart(2, "0")}`,
+      _nk: normNik(i % 2 === 0 ? `0020${100 + i}` : `K005${200 + i}B`),
       status: i % 3 === 0 ? "Harian" : "Outsource",
       bay, bld, group: groups[i % 4], title: "INJ.OPR", tenureY: (i % 12) + 1, skill: skills[i % 3]
     });
@@ -3198,7 +3386,7 @@ function loadSampleDemo() {
       const stdHr = (out / target) * 8;
       prod.push({
         date: dt, machine: `HT360${op.bay}`, bay: op.bay, bld: op.bld, mchName: `INJ ${op.bay} HAITIAN 360T`,
-        group: op.group, emplId: op.id, targetQty: target, output: out, scrap,
+        group: op.group, emplId: op.id, _nk: op._nk, targetQty: target, output: out, scrap,
         cvtStd: 8, cvtAct: op.bay === "G02" ? 6 : 8, ctStd: 34, ctAct: op.bay === "J03" ? 39.5 : 34.8,
         green, orange, grey, white: 0.1, blue: 0.05, red, purple: 0.15, yellow: 0.05,
         totalHr: 8, timeB: 8, stdHr, oeePct: Math.min(98, (stdHr / 8) * 100), setupMin: 18
@@ -3263,29 +3451,22 @@ window.addEventListener("drop", e => {
 
 window.addEventListener("DOMContentLoaded", async () => {
   setLanguage(STATE.lang);
-  renderTemplateControls();
-  renderTemplatePreview();
+  updateCheckerBadgeFast();
 
-  const pulledSb = await pullFromSupabase(false);
-  if (!pulledSb) {
-    const pulledGh = await loadFromGitHubData(false);
-    if (!pulledGh) {
-      const cached = await loadFromIndexedDB();
-      if (cached && (cached.production?.length || cached.operators?.length)) {
-        STATE.filesMeta = cached.filesMeta || [];
-        STATE.production = cached.production || [];
-        STATE.operators = cached.operators || [];
-        STATE.attendance = cached.attendance || [];
-        STATE.skills = cached.skills || [];
-        STATE.colorLegend = (cached.colorLegend && cached.colorLegend.length) ? cached.colorLegend : DEFAULT_ANDON_LEGEND.slice();
-        STATE.bayMapping = cached.bayMapping || [];
-        STATE.audit = cached.audit || STATE.audit;
-        STATE.sourceMode = "LOCAL";
-        recomputeHygiene();
-        populateFilterDropdowns(false);
-        applyFilters();
-      }
-    }
+  // 1. Instant Paint from Local IndexedDB Cache (<200ms on repeat visits)
+  const cached = await loadFromIndexedDB();
+  const hasCache = hydrateFromCachedRecord(cached);
+  if (hasCache) {
+    recomputeHygiene();
+    populateFilterDropdowns(false);
+    applyFilters();
+    updateSyncIndicators();
+  }
+
+  // 2. Check Supabase Live Cloud (skips chunk download if updated_at matches cache!)
+  const pulledSb = await pullFromSupabase(false, false);
+  if (!pulledSb && !hasCache) {
+    await loadFromGitHubData(false);
   }
   updateSyncIndicators();
 });
