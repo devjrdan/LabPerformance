@@ -338,24 +338,54 @@
         </div>
       </div>
 
-      <!-- Bottom Row: Full-Height 8-Color Breakdown + Workforce Status -->
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div class="card p-5 lg:col-span-2">
+      <!-- Bottom Row: Full-Height 8-Color Breakdown + Interactive Workforce Accordion & Donut -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
+        <div class="card p-5 lg:col-span-2 flex flex-col">
           <div class="mb-3">
             <h3 class="text-sm font-heading font-bold text-slate-900" data-i18n="chartColorTitle">Distribusi 8 Kategori Jam Warna (Downtime Breakdown)</h3>
             <p class="text-xs text-slate-500 mt-0.5" data-i18n="chartColorSub">Kategori resmi Andon Albéa: Running, Non Quality, Unclassified, Org Dysfunct., Planned Stop, Breakdown, Micro Stop, SMED</p>
+            <div id="colorSapNote" class="hidden mt-2 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600 flex items-center gap-2">
+              <span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span>
+              <span id="colorSapNoteText"></span>
+            </div>
           </div>
-          <div class="relative h-[310px]">
+          <div class="relative h-[310px] flex-1 min-h-[290px]">
             <canvas id="chartColorHours"></canvas>
           </div>
         </div>
 
         <div class="card p-5 flex flex-col">
-          <div class="mb-3">
-            <h3 class="text-sm font-heading font-bold text-slate-900" data-i18n="workforceTitle">Komposisi Status Karyawan &amp; Skill</h3>
-            <p class="text-xs text-slate-500 mt-0.5" data-i18n="workforceSub">Ringkasan jumlah operator, efisiensi, dan rasio scrap</p>
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div class="min-w-0">
+              <h3 class="text-sm font-heading font-bold text-slate-900" data-i18n="workforceTitle">Komposisi Status Karyawan &amp; Skill</h3>
+              <p class="text-xs text-slate-500 mt-0.5" data-i18n="workforceSub">Klik kategori untuk cari &amp; lihat daftar operator</p>
+            </div>
+            <div class="inline-flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px] shrink-0">
+              <button type="button" id="wfTabSTATUS" onclick="setWorkforceMode('STATUS')" class="px-2 py-0.5 rounded-md font-semibold bg-white text-slate-900 shadow-xs">Status</button>
+              <button type="button" id="wfTabSHIFT" onclick="setWorkforceMode('SHIFT')" class="px-2 py-0.5 rounded-md font-medium text-slate-600 hover:text-slate-900">Shift</button>
+              <button type="button" id="wfTabSKILL" onclick="setWorkforceMode('SKILL')" class="hidden px-2 py-0.5 rounded-md font-medium text-slate-600 hover:text-slate-900">Skill</button>
+            </div>
           </div>
-          <div id="workforceSummaryBox" class="space-y-2.5 flex-1"></div>
+
+          <!-- Top Stacked Ratio Bar -->
+          <div id="wfRatioBar" class="hidden mb-3"></div>
+
+          <!-- Interactive Accordions -->
+          <div id="workforceSummaryBox" class="space-y-2 flex-1"></div>
+
+          <!-- Bottom Mini Donut Chart (shown cleanly when accordions are closed) -->
+          <div id="wfDonutWrap" class="hidden mt-3 pt-3 border-t border-slate-100">
+            <div class="flex items-center gap-4">
+              <div class="relative w-[124px] h-[124px] shrink-0">
+                <canvas id="chartWorkforceDonut"></canvas>
+                <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                  <span id="wfDonutTotal" class="text-base font-heading font-bold text-slate-900 tnum leading-none">0</span>
+                  <span class="text-[10px] text-slate-400 mt-0.5">operator</span>
+                </div>
+              </div>
+              <div id="wfDonutLegend" class="flex-1 space-y-1.5 text-xs min-w-0"></div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -744,6 +774,10 @@ const STATE = {
   lang: localStorage.getItem("lm_lang") || "ID",
   activeTab: "tab-overview",
   trendGranularity: "AUTO",
+  wfMode: "STATUS",
+  wfOpenKey: null,
+  wfSearch: "",
+  wfSort: "eff_desc",
   sourceMode: "EMPTY",
   adminUnlocked: false,
   filesMeta: [],
@@ -809,7 +843,7 @@ const I18N = {
     chartTrendTitle: "Tren Efisiensi & Output", chartTrendSub: "Pergerakan Efisiensi % (garis) dan volume Output (batang)",
     chartColorTitle: "Distribusi 8 Kategori Jam Warna (Downtime Breakdown)",
     chartColorSub: "Kategori resmi Andon Albéa: Running, Non Quality, Unclassified, Org Dysfunct., Planned Stop, Breakdown, Micro Stop, SMED",
-    workforceTitle: "Komposisi Status Karyawan & Skill", workforceSub: "Ringkasan jumlah operator, efisiensi, dan rasio scrap",
+    workforceTitle: "Komposisi Status Karyawan & Skill", workforceSub: "Klik kategori untuk cari & lihat daftar operator",
     scatterTitle: "Kuadran Performa Operator (Efisiensi % vs Rasio Scrap %)",
     scatterSub: "Klik titik (titik lebih besar menandakan beberapa operator di koordinat yang sama) atau baris tabel untuk melihat kartu skor",
     opTableTitle: "Peringkat & Evaluasi Operator", mchTableTitle: "Diagnostik Mesin & Mold (Cycle Time & Cavity Loss)",
@@ -842,7 +876,7 @@ const I18N = {
     chartTrendTitle: "Efficiency & Output Trend", chartTrendSub: "Efficiency % movement (line) over Output volume (bars)",
     chartColorTitle: "8 Color-Hour Categories (Downtime Breakdown)",
     chartColorSub: "Official Albéa Andon categories: Running, Non Quality, Unclassified, Org Dysfunct., Planned Stop, Breakdown, Micro Stop, SMED",
-    workforceTitle: "Workforce Status & Skill Breakdown", workforceSub: "Summary of operator count, efficiency, and scrap rate",
+    workforceTitle: "Workforce Status & Skill Breakdown", workforceSub: "Click any group to search & inspect operators",
     scatterTitle: "Operator Performance Quadrant (Efficiency % vs Scrap Rate %)",
     scatterSub: "Click any point (larger dots indicate multiple overlapping operators) or table row to inspect scorecards",
     opTableTitle: "Operator Leaderboard & Evaluation", mchTableTitle: "Machine & Mold Diagnostics (Cycle Time & Cavity Loss)",
@@ -1651,6 +1685,21 @@ function renderColorHoursChart() {
     return { ...b, sum };
   }).sort((a, b) => b.sum - a.sum);
 
+  const otherBucketsSum = totals
+    .filter(x => x.key !== "green" && x.key !== "grey")
+    .reduce((acc, x) => acc + x.sum, 0);
+  const sapNoteEl = document.getElementById("colorSapNote");
+  const sapNoteTxt = document.getElementById("colorSapNoteText");
+  if (sapNoteEl && sapNoteTxt) {
+    const isSapOnly = STATE.filteredProd.length > 0 && otherBucketsSum === 0;
+    sapNoteEl.classList.toggle("hidden", !isSapOnly);
+    if (isSapOnly) {
+      sapNoteTxt.textContent = STATE.lang === "ID"
+        ? "Sumber SAP: Hanya mencatat jam jalan (Running) & total downtime tanpa kode alasan (Unclassified). Unggah log MES YTD jika ingin rincian 8 warna Andon."
+        : "SAP Source: Only logs Running hours & total downtime without reason codes (Unclassified). Upload MES YTD log for full 8-color Andon breakdown.";
+    }
+  }
+
   const maxVal = Math.max(10, ...totals.map(x => x.sum));
 
   STATE.charts.colors = new Chart(document.getElementById("chartColorHours"), {
@@ -1689,51 +1738,292 @@ function renderColorHoursChart() {
   });
 }
 
+const WF_PALETTE = ["#2563EB", "#10B981", "#F59E0B", "#8B5CF6", "#EC4899", "#06B6D4", "#64748B"];
+let WF_CURRENT_GROUPS = new Map();
+
+function setWorkforceMode(mode) {
+  STATE.wfMode = mode;
+  STATE.wfOpenKey = null;
+  STATE.wfSearch = "";
+  renderWorkforceSummary();
+}
+
+function toggleWorkforceGroup(key) {
+  if (STATE.wfOpenKey === key) {
+    STATE.wfOpenKey = null;
+    STATE.wfSearch = "";
+  } else {
+    STATE.wfOpenKey = key;
+    STATE.wfSearch = "";
+  }
+  renderWorkforceSummary();
+}
+
+function updateWorkforceSearch(val) {
+  STATE.wfSearch = val || "";
+  renderWorkforceAccordionRows();
+}
+
+function toggleWorkforceSort() {
+  STATE.wfSort = STATE.wfSort === "eff_desc" ? "scrap_desc" : "eff_desc";
+  const btn = document.getElementById("wfSortBtn");
+  if (btn) btn.textContent = STATE.wfSort === "eff_desc" ? "Eff ↓" : "Scrap ↓";
+  renderWorkforceAccordionRows();
+}
+
+function jumpToOpsWithFilter(mode, key) {
+  if (mode === "STATUS") {
+    const sel = document.getElementById("filterStatus");
+    if ([...sel.options].some(o => o.value === key)) {
+      sel.value = key;
+      applyFilters();
+    }
+  } else if (mode === "SHIFT") {
+    const sel = document.getElementById("filterGroup");
+    if ([...sel.options].some(o => o.value === key)) {
+      sel.value = key;
+      applyFilters();
+    }
+  }
+  switchTab("tab-ops");
+}
+
+function renderWorkforceAccordionRows() {
+  const listEl = document.getElementById("wfAccList");
+  const countEl = document.getElementById("wfAccCount");
+  if (!listEl || !STATE.wfOpenKey) return;
+  const g = WF_CURRENT_GROUPS.get(STATE.wfOpenKey);
+  if (!g) return;
+
+  const q = normStr(STATE.wfSearch).toLowerCase();
+  let ops = g.ops.filter(o =>
+    !q ||
+    (o.name || "").toLowerCase().includes(q) ||
+    (o.id || "").toLowerCase().includes(q) ||
+    (o.bay || "").toLowerCase().includes(q) ||
+    (o.group || "").toLowerCase().includes(q)
+  );
+
+  ops.sort((a, b) => {
+    if (STATE.wfSort === "scrap_desc") return (b.hasProd ? b.scrapPct : -1) - (a.hasProd ? a.scrapPct : -1);
+    return (b.hasProd ? b.eff : -1) - (a.hasProd ? a.eff : -1);
+  });
+
+  if (countEl) {
+    countEl.textContent = STATE.lang === "ID"
+      ? `${fmtNum(ops.length)} dari ${fmtNum(g.ops.length)} operator`
+      : `${fmtNum(ops.length)} of ${fmtNum(g.ops.length)} operators`;
+  }
+
+  if (!ops.length) {
+    listEl.innerHTML = `<div class="py-5 text-center text-[11px] text-slate-400">${STATE.lang === "ID" ? "Tidak ada operator yang cocok." : "No matching operators."}</div>`;
+    return;
+  }
+
+  listEl.innerHTML = ops.slice(0, 150).map(o => `
+    <button type="button" onclick="openOperatorModal('${o.id.replace(/'/g, "\'")}')"
+            class="w-full text-left px-2.5 py-1.5 hover:bg-blue-50/70 transition flex items-center justify-between gap-2">
+      <div class="min-w-0">
+        <div class="text-[11px] font-semibold text-slate-800 truncate">${o.name || o.id}</div>
+        <div class="text-[10px] text-slate-400 tnum truncate">${o.id} · Bay ${o.bay || "—"} · ${o.group || "—"}</div>
+      </div>
+      <div class="text-right shrink-0 tnum">
+        <div class="text-[11px] font-semibold ${o.eff >= 80 ? 'text-emerald-600' : (o.eff >= 50 ? 'text-blue-600' : 'text-amber-600')}">${o.hasProd ? o.eff.toFixed(1) + "%" : "—"}</div>
+        <div class="text-[10px] ${o.scrapPct > 2 ? 'text-rose-600 font-medium' : 'text-slate-400'}">${o.hasProd ? o.scrapPct.toFixed(2) + "% scr" : "—"}</div>
+      </div>
+    </button>
+  `).join("") + (ops.length > 150
+    ? `<div class="py-1.5 text-center text-[10px] text-slate-400 bg-slate-50">${STATE.lang === "ID" ? "Ketik nama/NIK untuk mencari sisanya..." : "Type name/NIK to filter remaining..."}</div>`
+    : "");
+}
+
 function renderWorkforceSummary() {
   const box = document.getElementById("workforceSummaryBox");
+  const ratioBar = document.getElementById("wfRatioBar");
+  const donutWrap = document.getElementById("wfDonutWrap");
+  const skillTab = document.getElementById("wfTabSKILL");
+
   if (!STATE.filteredOps.length) {
+    destroyChart("wfDonut");
+    ratioBar.classList.add("hidden");
+    donutWrap.classList.add("hidden");
     box.innerHTML = `<div class="text-xs text-slate-400 py-8 text-center">${STATE.lang === "ID" ? "Unggah Master Operator untuk melihat komposisi status & skill." : "Upload Operator Master to view status & skill breakdown."}</div>`;
     return;
   }
 
   const opStats = buildOperatorPerformance();
-  const groupBy = fn => {
-    const m = new Map();
-    opStats.forEach(o => {
-      const k = fn(o) || "Unassigned";
-      if (!m.has(k)) m.set(k, { cnt: 0, effSum: 0, effCnt: 0, scrapSum: 0, outSum: 0 });
-      const g = m.get(k);
-      g.cnt++;
-      if (o.hasProd) { g.effSum += o.eff; g.effCnt++; g.scrapSum += o.scrap; g.outSum += o.out; }
-    });
-    return [...m.entries()].sort((a, b) => b[1].cnt - a[1].cnt);
+  const hasSkills = opStats.some(o => o.skill);
+  if (skillTab) skillTab.classList.toggle("hidden", !hasSkills);
+  if (STATE.wfMode === "SKILL" && !hasSkills) STATE.wfMode = "STATUS";
+
+  // Update mini-tab active styles
+  ["STATUS", "SHIFT", "SKILL"].forEach(m => {
+    const el = document.getElementById("wfTab" + m);
+    if (!el) return;
+    el.className = (m === "SKILL" && !hasSkills ? "hidden " : "") + (
+      STATE.wfMode === m
+        ? "px-2 py-0.5 rounded-md font-semibold bg-white text-slate-900 shadow-xs"
+        : "px-2 py-0.5 rounded-md font-medium text-slate-600 hover:text-slate-900"
+    );
+  });
+
+  const groupFn = o => {
+    if (STATE.wfMode === "SHIFT") return o.group || "Unassigned";
+    if (STATE.wfMode === "SKILL") return o.skill || "Unassigned";
+    return o.status || "Unknown";
   };
 
-  const byStatus = groupBy(o => o.status);
-  const bySkill = groupBy(o => o.skill).filter(([k]) => k !== "Unassigned");
+  const groupsMap = new Map();
+  opStats.forEach(o => {
+    const k = groupFn(o);
+    if (!groupsMap.has(k)) groupsMap.set(k, { cnt: 0, effSum: 0, effCnt: 0, scrapSum: 0, outSum: 0, ops: [] });
+    const g = groupsMap.get(k);
+    g.cnt++;
+    g.ops.push(o);
+    if (o.hasProd) { g.effSum += o.eff; g.effCnt++; g.scrapSum += o.scrap; g.outSum += o.out; }
+  });
 
-  const renderGroup = (title, items) => `
-    <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-400 pt-1">${title}</div>
-    ${items.map(([k, v]) => {
-      const eff = v.effCnt ? (v.effSum / v.effCnt).toFixed(1) + "%" : "—";
-      const scr = (v.outSum + v.scrapSum) > 0 ? ((v.scrapSum / (v.outSum + v.scrapSum)) * 100).toFixed(2) + "%" : "—";
-      return `
-        <div class="flex items-center justify-between p-2.5 rounded-lg bg-slate-50 border border-slate-100">
-          <div>
-            <div class="text-xs font-semibold text-slate-800">${k}</div>
-            <div class="text-[11px] text-slate-500 tnum">${fmtNum(v.cnt)} operator</div>
-          </div>
-          <div class="text-right tnum">
-            <div class="text-xs font-semibold text-blue-600">${eff} Eff</div>
-            <div class="text-[11px] text-slate-500">${scr} Scrap</div>
-          </div>
-        </div>
-      `;
-    }).join("")}
+  const items = [...groupsMap.entries()].sort((a, b) => b[1].cnt - a[1].cnt);
+  WF_CURRENT_GROUPS = groupsMap;
+  if (STATE.wfOpenKey && !groupsMap.has(STATE.wfOpenKey)) STATE.wfOpenKey = null;
+
+  const totalOps = opStats.length || 1;
+
+  // 1. Stacked Proportion Bar (Option 1 accent)
+  ratioBar.classList.remove("hidden");
+  ratioBar.innerHTML = `
+    <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden flex gap-0.5">
+      ${items.map(([k, v], i) => {
+        const pct = (v.cnt / totalOps) * 100;
+        const clr = WF_PALETTE[i % WF_PALETTE.length];
+        return `<div style="width:${pct.toFixed(1)}%;background:${clr}" title="${k}: ${fmtNum(v.cnt)} (${pct.toFixed(1)}%)"></div>`;
+      }).join("")}
+    </div>
   `;
 
-  box.innerHTML = renderGroup(STATE.lang === "ID" ? "Status Karyawan" : "Employment Status", byStatus)
-    + (bySkill.length ? renderGroup("Skill Tier", bySkill) : "");
+  // 2. Interactive Accordions (Option 3 dominant)
+  const isID = STATE.lang === "ID";
+  box.innerHTML = items.map(([k, v], i) => {
+    const clr = WF_PALETTE[i % WF_PALETTE.length];
+    const pct = ((v.cnt / totalOps) * 100).toFixed(1);
+    const eff = v.effCnt ? (v.effSum / v.effCnt).toFixed(1) + "%" : "—";
+    const scrVal = (v.outSum + v.scrapSum) > 0 ? (v.scrapSum / (v.outSum + v.scrapSum)) * 100 : null;
+    const scr = scrVal !== null ? scrVal.toFixed(2) + "%" : "—";
+    const isOpen = STATE.wfOpenKey === k;
+    const safeKey = k.replace(/\/g, "\\").replace(/'/g, "\'");
+
+    return `
+      <div class="rounded-xl border transition ${isOpen ? 'border-blue-200 bg-white shadow-xs' : 'border-slate-100 bg-slate-50/90 hover:border-slate-200'}">
+        <button type="button" onclick="toggleWorkforceGroup('${safeKey}')"
+                class="w-full text-left p-2.5 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${clr}"></span>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-semibold text-slate-900 truncate">${k}</span>
+                <span class="text-[10px] font-medium px-1.5 py-0.2 rounded-full bg-white border border-slate-200 text-slate-600 tnum">${pct}%</span>
+              </div>
+              <div class="text-[11px] text-slate-500 tnum">${fmtNum(v.cnt)} operator</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <div class="text-right tnum">
+              <div class="text-xs font-semibold text-blue-600">${eff} Eff</div>
+              <div class="text-[11px] ${scrVal !== null && scrVal > 2.5 ? 'text-rose-600 font-medium' : 'text-slate-500'}">${scr} Scrap</div>
+            </div>
+            <svg class="w-4 h-4 text-slate-400 transition-transform ${isOpen ? 'rotate-180 text-blue-600' : ''}" viewBox="0 0 20 20" fill="currentColor">
+              <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/>
+            </svg>
+          </div>
+        </button>
+
+        ${isOpen ? `
+          <div class="px-2.5 pb-2.5 pt-1 border-t border-slate-100 space-y-2">
+            <div class="flex items-center gap-1.5">
+              <input type="text" id="wfSearchInput" value="${STATE.wfSearch.replace(/"/g, "&quot;")}"
+                     oninput="updateWorkforceSearch(this.value)"
+                     placeholder="${isID ? 'Cari nama / NIK / bay...' : 'Search name / NIK / bay...'}"
+                     class="flex-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white text-[11px] focus:outline-none focus:border-blue-500" />
+              <button type="button" id="wfSortBtn" onclick="toggleWorkforceSort()"
+                      class="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[10px] font-semibold text-slate-600 shrink-0 tnum">
+                ${STATE.wfSort === "eff_desc" ? "Eff ↓" : "Scrap ↓"}
+              </button>
+            </div>
+            <div id="wfAccList" class="max-h-[168px] overflow-y-auto divide-y divide-slate-100 border border-slate-100 rounded-lg bg-white"></div>
+            <div class="flex items-center justify-between text-[10px] text-slate-400 pt-0.5">
+              <span id="wfAccCount" class="tnum"></span>
+              ${STATE.wfMode !== "SKILL" ? `
+                <button type="button" onclick="jumpToOpsWithFilter('${STATE.wfMode}', '${safeKey}')"
+                        class="font-semibold text-blue-600 hover:underline">
+                  ${isID ? "Buka di Tab Operator →" : "Open in Operators Tab →"}
+                </button>
+              ` : ""}
+            </div>
+          </div>
+        ` : ""}
+      </div>
+    `;
+  }).join("");
+
+  if (STATE.wfOpenKey) {
+    renderWorkforceAccordionRows();
+    donutWrap.classList.add("hidden");
+    destroyChart("wfDonut");
+  } else {
+    // 3. Mini Donut Chart Anchor when accordions are closed (eliminates awkward blank space!)
+    donutWrap.classList.remove("hidden");
+    document.getElementById("wfDonutTotal").textContent = fmtNum(totalOps);
+    document.getElementById("wfDonutLegend").innerHTML = items.slice(0, 5).map(([k, v], i) => {
+      const clr = WF_PALETTE[i % WF_PALETTE.length];
+      const pct = ((v.cnt / totalOps) * 100).toFixed(1);
+      return `
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="w-2 h-2 rounded-full shrink-0" style="background:${clr}"></span>
+            <span class="text-[11px] text-slate-700 truncate">${k}</span>
+          </div>
+          <span class="text-[11px] font-semibold text-slate-800 tnum shrink-0">${pct}%</span>
+        </div>
+      `;
+    }).join("") + `
+      <div class="pt-1.5 mt-1 border-t border-slate-100 text-[10px] text-slate-400 leading-snug">
+        ${isID ? "Tip: Klik kartu di atas untuk melihat & mencari nama operator." : "Tip: Click any card above to search & inspect operator names."}
+      </div>
+    `;
+
+    destroyChart("wfDonut");
+    if (typeof Chart !== "undefined") {
+      STATE.charts.wfDonut = new Chart(document.getElementById("chartWorkforceDonut"), {
+        type: "doughnut",
+        data: {
+          labels: items.map(([k]) => k),
+          datasets: [{
+            data: items.map(([, v]) => v.cnt),
+            backgroundColor: items.map((_, i) => WF_PALETTE[i % WF_PALETTE.length]),
+            borderWidth: 2,
+            borderColor: "#FFFFFF",
+            hoverOffset: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: "68%",
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: ctx => {
+                  const pct = ((ctx.parsed / totalOps) * 100).toFixed(1);
+                  return `${ctx.label}: ${fmtNum(ctx.parsed)} (${pct}%)`;
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+  }
 }
 
 /* ============================================================================
