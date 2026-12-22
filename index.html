@@ -343,7 +343,7 @@
         <div class="card p-5 lg:col-span-2">
           <div class="mb-3">
             <h3 class="text-sm font-heading font-bold text-slate-900" data-i18n="chartColorTitle">Distribusi 8 Kategori Jam Warna (Downtime Breakdown)</h3>
-            <p class="text-xs text-slate-500 mt-0.5" data-i18n="chartColorSub">Alokasi jam produktif (GreenHour), changeover, kerusakan mesin, dan stop terencana</p>
+            <p class="text-xs text-slate-500 mt-0.5" data-i18n="chartColorSub">Kategori resmi Andon Albéa: Running, Non Quality, Unclassified, Org Dysfunct., Planned Stop, Breakdown, Micro Stop, SMED</p>
           </div>
           <div class="relative h-[310px]">
             <canvas id="chartColorHours"></canvas>
@@ -774,15 +774,24 @@ const STATE = {
 };
 
 const COLOR_BUCKETS = [
-  { key: "green",  field: "GreenHour",  labelID: "GreenHour (Produktif)",  labelEN: "GreenHour (Productive)",  color: "#10B981", border: "#10B981" },
-  { key: "orange", field: "OrangeHour", labelID: "OrangeHour (Setup/Chg)", labelEN: "OrangeHour (Setup/Chg)", color: "#F59E0B", border: "#F59E0B" },
-  { key: "grey",   field: "GreyHour",   labelID: "GreyHour (Idle/Plan)",   labelEN: "GreyHour (Idle/Plan)",   color: "#94A3B8", border: "#94A3B8" },
-  { key: "purple", field: "PurpleHour", labelID: "PurpleHour (Mold/Proc)", labelEN: "PurpleHour (Mold/Proc)", color: "#8B5CF6", border: "#8B5CF6" },
-  { key: "white",  field: "WhiteHour",  labelID: "WhiteHour (No Plan)",    labelEN: "WhiteHour (No Plan)",    color: "#F1F5F9", border: "#94A3B8" },
-  { key: "red",    field: "RedHour",    labelID: "RedHour (Breakdown)",    labelEN: "RedHour (Breakdown)",    color: "#EF4444", border: "#EF4444" },
-  { key: "yellow", field: "YellowHour", labelID: "YellowHour (Wait/Mat)",  labelEN: "YellowHour (Wait/Mat)",  color: "#EAB308", border: "#CA8A04" },
-  { key: "blue",   field: "BlueHour",   labelID: "BlueHour (QC/Other)",    labelEN: "BlueHour (QC/Other)",    color: "#3B82F6", border: "#3B82F6" }
+  { key: "green",  field: "GreenHour",  labelID: "GreenHour (Running)",          labelEN: "GreenHour (Running)",          color: "#10B981", border: "#10B981", category: "Productive",       controllable: "Y" },
+  { key: "orange", field: "OrangeHour", labelID: "OrangeHour (Non Quality)",     labelEN: "OrangeHour (Non Quality)",     color: "#F97316", border: "#EA580C", category: "Quality Loss",     controllable: "Y" },
+  { key: "grey",   field: "GreyHour",   labelID: "GreyHour (Unclassified)",      labelEN: "GreyHour (Unclassified)",      color: "#64748B", border: "#475569", category: "Unclassified",     controllable: "N" },
+  { key: "purple", field: "PurpleHour", labelID: "PurpleHour (Org Dysfunct.)",   labelEN: "PurpleHour (Org Dysfunct.)",   color: "#8B5CF6", border: "#7C3AED", category: "Org Dysfunction",  controllable: "N" },
+  { key: "white",  field: "WhiteHour",  labelID: "WhiteHour (Planned Stop)",     labelEN: "WhiteHour (Planned Stop)",     color: "#F1F5F9", border: "#94A3B8", category: "Scheduled Stop",   controllable: "N" },
+  { key: "red",    field: "RedHour",    labelID: "RedHour (Breakdown)",          labelEN: "RedHour (Breakdown)",          color: "#EF4444", border: "#DC2626", category: "Machine Downtime", controllable: "N" },
+  { key: "yellow", field: "YellowHour", labelID: "YellowHour (Micro Stop)",      labelEN: "YellowHour (Micro Stop)",      color: "#EAB308", border: "#CA8A04", category: "Minor Stoppage",   controllable: "Y" },
+  { key: "blue",   field: "BlueHour",   labelID: "BlueHour (SMED / Changeover)", labelEN: "BlueHour (SMED / Changeover)", color: "#2563EB", border: "#1D4ED8", category: "Setup / SMED",     controllable: "Y" }
 ];
+
+const DEFAULT_ANDON_LEGEND = COLOR_BUCKETS.map(b => ({
+  col: b.field,
+  meaning: b.labelEN.replace(/^\w+\s*\(|\)$/g, ""),
+  category: b.category,
+  controllable: b.controllable,
+  builtin: true
+}));
+STATE.colorLegend = DEFAULT_ANDON_LEGEND.slice();
 
 const I18N = {
   ID: {
@@ -799,7 +808,7 @@ const I18N = {
     chartBldTitle: "Efisiensi & Output per Gedung", chartBldSub: "Perbandingan berdampingan Efisiensi % (biru) dan Total Output (hijau)",
     chartTrendTitle: "Tren Efisiensi & Output", chartTrendSub: "Pergerakan Efisiensi % (garis) dan volume Output (batang)",
     chartColorTitle: "Distribusi 8 Kategori Jam Warna (Downtime Breakdown)",
-    chartColorSub: "Alokasi jam produktif (GreenHour), changeover, kerusakan mesin, dan stop terencana",
+    chartColorSub: "Kategori resmi Andon Albéa: Running, Non Quality, Unclassified, Org Dysfunct., Planned Stop, Breakdown, Micro Stop, SMED",
     workforceTitle: "Komposisi Status Karyawan & Skill", workforceSub: "Ringkasan jumlah operator, efisiensi, dan rasio scrap",
     scatterTitle: "Kuadran Performa Operator (Efisiensi % vs Rasio Scrap %)",
     scatterSub: "Klik titik (titik lebih besar menandakan beberapa operator di koordinat yang sama) atau baris tabel untuk melihat kartu skor",
@@ -832,7 +841,7 @@ const I18N = {
     chartBldTitle: "Efficiency & Output by Building", chartBldSub: "Side-by-side comparison of Efficiency % (blue) and Total Output (green)",
     chartTrendTitle: "Efficiency & Output Trend", chartTrendSub: "Efficiency % movement (line) over Output volume (bars)",
     chartColorTitle: "8 Color-Hour Categories (Downtime Breakdown)",
-    chartColorSub: "Allocation of productive hours (GreenHour), changeover, breakdowns, and planned stops",
+    chartColorSub: "Official Albéa Andon categories: Running, Non Quality, Unclassified, Org Dysfunct., Planned Stop, Breakdown, Micro Stop, SMED",
     workforceTitle: "Workforce Status & Skill Breakdown", workforceSub: "Summary of operator count, efficiency, and scrap rate",
     scatterTitle: "Operator Performance Quadrant (Efficiency % vs Scrap Rate %)",
     scatterSub: "Click any point (larger dots indicate multiple overlapping operators) or table row to inspect scorecards",
@@ -973,14 +982,21 @@ function findHeaderRow(aoa) {
   return bestIdx;
 }
 
+function normNik(val) {
+  const s = normStr(val).toUpperCase();
+  if (!s) return "";
+  return /^\d+$/.test(s) ? s.replace(/^0+/, "") || "0" : s;
+}
+
 function classifySheet(headers) {
   const h = headers.map(x => normStr(x).toLowerCase());
   const has = (...terms) => terms.some(t => h.some(c => c.includes(t)));
-  if (has("greenhour", "oee_percent", "target qty", "ctstd", "cvtstd") || (has("output") && has("machine"))) return "production";
-  if (has("clock_in", "clock-in", "paid_hours", "paid hours", "overtime", "absen", "kehadiran", "attendance")) return "attendance";
+  if (has("scheduler") && has("itemno") && !has("output") && !has("yield")) return "ignore";
+  if (has("greenhour", "oee_percent", "target qty", "ctstd", "cvtstd", "yield confirmed", "postg date", "prodperfo") || (has("output") && has("machine"))) return "production";
+  if (has("clock_in", "clock-in", "paid_hours", "paid hours", "overtime", "absen", "kehadiran", "attendance", "actual_bay")) return "attendance";
   if (has("skill_tier", "skill level", "assessment", "kompetensi") || (has("nik", "empl.id") && has("level") && !has("status karyawan"))) return "skills";
   if (has("color_column", "warna", "hour_bucket", "operator_controllable")) return "colorLegend";
-  if (has("asset_id", "bay_code", "kode bay") && !has("output")) return "bayMapping";
+  if (has("asset_id", "bay_code", "kode bay", "mchid", "mchdesc") && !has("output") && !has("yield")) return "bayMapping";
   if (has("empl.id", "nama karyawan", "status karyawan", "tanggal bergabung", "jabatan")) return "operators";
   return "unknown";
 }
@@ -1023,6 +1039,7 @@ async function handleFiles(fileList) {
         const hdrIdx = findHeaderRow(aoa);
         const headers = (aoa[hdrIdx] || []).map(h => normStr(h));
         const type = classifySheet(headers);
+        if (type === "ignore") return;
         if (type === "unknown") {
           unrecognizedSheets.push(`${file.name} [${sheetName}]`);
           return;
@@ -1066,18 +1083,20 @@ function ingestTable(type, rows, sourceName, cols) {
     const parsed = [];
     const quarantined = [];
     rows.forEach((r, idx) => {
-      const date = parseExcelDate(getCol(r, ["Date", "Tanggal"]));
-      const machine = normStr(getCol(r, ["Machine", "Asset ID", "Machine ID"]));
-      const mchName = normStr(getCol(r, ["MchName", "Machine Name", "Nama Mesin"]));
-      const bay = normStr(getCol(r, ["Bay", "Bay Code"])) || extractBay(mchName, machine);
-      const bld = mapBuildingGroup(getCol(r, ["Building", "Lokasi", "Gedung"]), bay);
+      const prodS = normStr(getCol(r, ["ProdS"])).toUpperCase();
+      if (prodS && prodS !== "D20") return;
+      const date = parseExcelDate(getCol(r, ["Date", "Postg date", "Tanggal"]));
+      const machine = normStr(getCol(r, ["Machine", "Work ctr", "Asset ID", "Machine ID"]));
+      const mchName = normStr(getCol(r, ["MchName", "Machine Name", "MchDesc", "Nama Mesin"]));
+      const bay = normStr(getCol(r, ["Bay", "Bay Code", "Mch Number"])) || extractBay(mchName, machine);
+      const bld = mapBuildingGroup(getCol(r, ["Building", "Lokasi", "Gedung", "MchLoc"]), bay);
       const group = normStr(getCol(r, ["Group", "Shift", "Shift Group"])).toUpperCase();
       const emplId = normStr(getCol(r, ["EMPL.ID", "NIK", "Operator ID"]));
       const targetQty = numVal(getCol(r, ["Target Qty", "Target"]));
-      const output = numVal(getCol(r, ["Output", "Actual Output", "Total Units"]));
-      const scrap = numVal(getCol(r, ["Scrap", "Reject"]));
-      const cvtStd = numVal(getCol(r, ["CvtStd", "Cavity Std"]));
-      const cvtAct = numVal(getCol(r, ["Cvt Act", "CvtAct", "Cavity Act"]));
+      const output = numVal(getCol(r, ["Output", "Yield confirmed", "Actual Output", "Total Units"]));
+      const scrap = numVal(getCol(r, ["Scrap", "Scrap quantity", "Reject"]));
+      const cvtStd = numVal(getCol(r, ["CvtStd", "ZUSR05", "Cavity Std"]));
+      const cvtAct = numVal(getCol(r, ["Cvt Act", "CvtAct", "Cavities", "Cavity Act"]));
       const ctStd = numVal(getCol(r, ["CTStd", "CT Std"]));
       const ctAct = numVal(getCol(r, ["CT Act", "CTAct"]));
       const timeA = numVal(getCol(r, ["TIME A", "TotalHour", "Total Hour"]));
@@ -1086,9 +1105,10 @@ function ingestTable(type, rows, sourceName, cols) {
       const oeeRaw = numVal(getCol(r, ["OEE_Percent", "OEE %", "OEE"]));
       const setupMin = numVal(getCol(r, ["Setup_Minutes", "Setup Minutes", "Changeover Min"]));
 
-      const green  = numVal(getCol(r, ["GreenHour"]));
+      const dtMinRaw = numVal(getCol(r, ["Downtime_Min", "Downtime"]));
+      const green  = numVal(getCol(r, ["GreenHour", "Machine_Hours"]));
       const orange = numVal(getCol(r, ["OrangeHour"]));
-      const grey   = numVal(getCol(r, ["GreyHour"]));
+      const grey   = numVal(getCol(r, ["GreyHour"])) || (dtMinRaw > 0 ? dtMinRaw / 60 : 0);
       const white  = numVal(getCol(r, ["WhiteHour"]));
       const blue   = numVal(getCol(r, ["BlueHour"]));
       const red    = numVal(getCol(r, ["RedHour"]));
@@ -1139,8 +1159,8 @@ function ingestTable(type, rows, sourceName, cols) {
     STATE.attendance = rows.map(r => ({
       date: parseExcelDate(getCol(r, ["Date", "Tanggal"])),
       id: normStr(getCol(r, ["EMPL.ID", "NIK"])),
-      group: normStr(getCol(r, ["Group", "Shift", "Shift Group"])).toUpperCase(),
-      bay: normStr(getCol(r, ["Actual_Bay", "Bay", "Machine"])).toUpperCase(),
+      group: normStr(getCol(r, ["Group", "Grup", "Shift", "Shift Group"])).toUpperCase(),
+      bay: normStr(getCol(r, ["Actual_Bay", "LINE (Mesin yang dipegang)", "Bay", "Machine"])).toUpperCase(),
       paidHr: numVal(getCol(r, ["Paid_Hours", "Paid Hours", "Jam Dibayar"])),
       otHr: numVal(getCol(r, ["Overtime_Hours", "Overtime", "Lembur"])),
       status: normStr(getCol(r, ["Attendance_Status", "Status", "Kehadiran"])) || "Present"
@@ -1154,19 +1174,33 @@ function ingestTable(type, rows, sourceName, cols) {
     STATE.colorLegend = rows.map(r => ({
       col: normStr(getCol(r, ["Color_Column", "Kolom Warna", "Color"])),
       meaning: normStr(getCol(r, ["Meaning", "Arti", "Description"])),
-      controllable: normStr(getCol(r, ["Operator_Controllable", "Kendali Operator"]))
+      controllable: normStr(getCol(r, ["Operator_Controllable", "Kendali Operator"])),
+      builtin: false
     })).filter(c => c.col);
   } else if (type === "bayMapping") {
     STATE.bayMapping = rows.map(r => ({
-      bay: normStr(getCol(r, ["Bay_Code", "Bay", "Kode Bay"])).toUpperCase(),
-      asset: normStr(getCol(r, ["Asset_ID", "Machine", "ID Mesin"])),
-      active: normStr(getCol(r, ["Status", "Active"]))
-    })).filter(b => b.bay);
+      bay: normStr(getCol(r, ["Bay_Code", "Mch Number", "Bay", "Kode Bay"])).toUpperCase(),
+      asset: normStr(getCol(r, ["Asset_ID", "MchID", "Machine", "ID Mesin"])),
+      name: normStr(getCol(r, ["Machine_Name", "MchDesc", "MchName"])),
+      loc: normStr(getCol(r, ["Building_Loc", "MchLoc", "Building"])),
+      active: normStr(getCol(r, ["Status", "Active"])) || "Active"
+    })).filter(b => b.bay && b.asset);
   }
 
   if (STATE.skills.length && STATE.operators.length) {
-    const sMap = new Map(STATE.skills.map(s => [s.id, s.level]));
-    STATE.operators.forEach(o => { if (sMap.has(o.id)) o.skill = sMap.get(o.id); });
+    const sMap = new Map(STATE.skills.map(s => [normNik(s.id), s.level]));
+    STATE.operators.forEach(o => { const k = normNik(o.id); if (sMap.has(k)) o.skill = sMap.get(k); });
+  }
+  if (STATE.bayMapping.length && STATE.production.length) {
+    const mMap = new Map(STATE.bayMapping.map(m => [m.asset.toUpperCase(), m]));
+    STATE.production.forEach(p => {
+      const m = mMap.get((p.machine || "").toUpperCase());
+      if (m) {
+        if (!p.bay) p.bay = m.bay;
+        if (!p.mchName || p.mchName === p.machine) p.mchName = m.name || p.mchName;
+        if (!p.bld || p.bld === "OTHER" || p.bld === "UNMAPPED") p.bld = mapBuildingGroup(m.loc, m.bay);
+      }
+    });
   }
 }
 
@@ -1240,7 +1274,7 @@ function applyFilters() {
   const grp = document.getElementById("filterGroup").value;
   const sts = document.getElementById("filterStatus").value;
 
-  const opById = new Map(STATE.operators.map(o => [o.id, o]));
+  const opById = new Map(STATE.operators.map(o => [normNik(o.id), o]));
   const hasShiftProd = STATE.production.some(p => p.group || p.emplId);
 
   STATE.filteredOps = STATE.operators.filter(o => {
@@ -1259,7 +1293,7 @@ function applyFilters() {
     if (dTo && p.date && p.date > dTo) return false;
     if (bld !== "ALL" && p.bld !== bld) return false;
     if (grp !== "ALL" && hasShiftProd && p.group && p.group !== grp) return false;
-    if (sts !== "ALL" && p.emplId && opById.has(p.emplId) && opById.get(p.emplId).status !== sts) return false;
+    if (sts !== "ALL" && p.emplId && opById.has(normNik(p.emplId)) && opById.get(normNik(p.emplId)).status !== sts) return false;
     if (allowedBays && allowedBays.size && !allowedBays.has(p.bay)) return false;
     return true;
   });
@@ -1268,23 +1302,26 @@ function applyFilters() {
 }
 
 function calcMetrics(rows) {
-  let out = 0, scrap = 0, green = 0, total = 0, stdHr = 0, oeeSum = 0, oeeW = 0;
+  let out = 0, scrap = 0, green = 0, white = 0, total = 0, stdHr = 0, oeeSum = 0, oeeW = 0;
   rows.forEach(r => {
     out += r.output;
     scrap += r.scrap;
     green += r.green;
+    white += (r.white || 0);
     total += r.totalHr;
     stdHr += r.stdHr;
     if (r.oeePct > 0) { oeeSum += r.oeePct * (r.timeB || 1); oeeW += (r.timeB || 1); }
   });
   const util = total > 0 ? (green / total) * 100 : 0;
+  const availExclPlan = (total - white) > 0 ? (green / (total - white)) * 100 : util;
   const eff = green > 0 ? Math.min(130, (stdHr / green) * 100) : 0;
   const qual = (out + scrap) > 0 ? (out / (out + scrap)) * 100 : (out > 0 ? 100 : 0);
   const scrapPct = (out + scrap) > 0 ? (scrap / (out + scrap)) * 100 : 0;
   const ole = (util / 100) * (eff / 100) * (qual / 100) * 100;
-  const machOee = oeeW > 0 ? (oeeSum / oeeW) : ole;
+  const oeeAndon = (availExclPlan / 100) * (eff / 100) * (qual / 100) * 100;
+  const machOee = oeeW > 0 ? (oeeSum / oeeW) : oeeAndon;
   const outPerHr = green > 0 ? (out / green) : 0;
-  return { out, scrap, green, total, stdHr, util, eff, qual, scrapPct, ole, machOee, outPerHr };
+  return { out, scrap, green, white, total, stdHr, util, eff, qual, scrapPct, ole, oeeAndon, machOee, outPerHr };
 }
 
 /* ============================================================================
@@ -1707,8 +1744,9 @@ function buildOperatorPerformance() {
   const byBay = new Map();
   STATE.filteredProd.forEach(p => {
     if (p.emplId) {
-      if (!byEmpl.has(p.emplId)) byEmpl.set(p.emplId, []);
-      byEmpl.get(p.emplId).push(p);
+      const nk = normNik(p.emplId);
+      if (!byEmpl.has(nk)) byEmpl.set(nk, []);
+      byEmpl.get(nk).push(p);
     }
     if (p.bay) {
       if (!byBay.has(p.bay)) byBay.set(p.bay, []);
@@ -1722,7 +1760,7 @@ function buildOperatorPerformance() {
   });
 
   return STATE.filteredOps.map(o => {
-    let rows = byEmpl.get(o.id);
+    let rows = byEmpl.get(normNik(o.id));
     let direct = true;
     let divisor = 1;
     if (!rows || !rows.length) {
@@ -2029,7 +2067,7 @@ function getCheckerSchema() {
         { label: "Shift / Group Code", req: false, fill: pct(prod, r => r.group) },
         { label: "Operator NIK (EMPL.ID)", req: false, fill: pct(prod, r => r.emplId) },
         { label: "Output, Target & Scrap", req: true, fill: pct(prod, r => r.output > 0 || r.targetQty > 0) },
-        { label: "Cycle Time & Cavity (Std/Act)", req: true, fill: pct(prod, r => r.ctStd > 0 && r.cvtStd > 0) },
+        { label: "Cycle Time & Cavity (Std/Act)", req: true, fill: pct(prod, r => r.cvtStd > 0 || r.ctStd > 0) },
         { label: "8 Color-Hour Buckets", req: true, fill: pct(prod, r => r.totalHr > 0) }
       ]
     },
@@ -2055,7 +2093,7 @@ function getCheckerSchema() {
       vars: [
         { label: "Date & EMPL.ID", req: true, fill: pct(att, r => r.date && r.id) },
         { label: "Actual Shift / Group", req: true, fill: pct(att, r => r.group) },
-        { label: "Paid Hours & Overtime", req: true, fill: pct(att, r => r.paidHr > 0) },
+        { label: "Paid Hours & Overtime (Active Shifts)", req: true, fill: (() => { const act = att.filter(r => r.status !== "OFF" && r.status !== "Absent"); return pct(act.length ? act : att, r => r.paidHr > 0); })() },
         { label: "Actual Bay / Relief Flag", req: false, fill: pct(att, r => r.bay) },
         { label: "Absence / Leave Status", req: false, fill: pct(att, r => r.status) }
       ]
@@ -2071,12 +2109,12 @@ function getCheckerSchema() {
       ]
     },
     {
-      name: "5. Color_Hour_Legend",
+      name: col.some(c => c.builtin) ? "5. Color_Hour_Legend (Albéa Andon)" : "5. Color_Hour_Legend",
       req: false,
       loaded: col.length > 0,
       rows: col.length,
       vars: [
-        { label: "Color Column Name (8 colors)", req: true, fill: col.length >= 8 ? 100 : Math.round((col.length / 8) * 100) },
+        { label: "8 Official Andon Colors", req: true, fill: col.length >= 8 ? 100 : Math.round((col.length / 8) * 100) },
         { label: "Operator Controllable Flag (Y/N)", req: false, fill: pct(col, c => c.controllable) }
       ]
     },
@@ -2270,14 +2308,14 @@ const TEMPLATES = {
       { std: "Category", bi: "Category / Kategori" }, { std: "Operator_Controllable", bi: "Operator_Controllable (Y/N)" }
     ],
     sample: [
-      ["GreenHour","Running Production","Productive","Y"],
-      ["OrangeHour","Mold / Color Changeover","Setup","Y"],
-      ["GreyHour","Planned Stop / No Order","Scheduled Stop","N"],
-      ["WhiteHour","No Production Plan","Unscheduled","N"],
-      ["RedHour","Machine Mechanical Breakdown","Machine Downtime","N"],
-      ["PurpleHour","Mold Repair / Process Issue","Mold Downtime","N"],
-      ["YellowHour","Waiting Material / Operator","Loss","Y"],
-      ["BlueHour","QC Inspection / Trial","Support","N"]
+      ["GreenHour","Running","Productive","Y"],
+      ["RedHour","Breakdown","Machine Downtime","N"],
+      ["WhiteHour","Planned Stop","Scheduled Stop","N"],
+      ["PurpleHour","Org Dysfunct.","Org Dysfunction","N"],
+      ["BlueHour","SMED / Changeover","Setup / SMED","Y"],
+      ["YellowHour","Micro Stop","Minor Stoppage","Y"],
+      ["OrangeHour","Non Quality","Quality Loss","Y"],
+      ["GreyHour","Unclassified","Unclassified","N"]
     ]
   },
   Machine_Bay_Mapping: {
@@ -2482,7 +2520,7 @@ function clearAllData() {
   STATE.operators = [];
   STATE.attendance = [];
   STATE.skills = [];
-  STATE.colorLegend = [];
+  STATE.colorLegend = DEFAULT_ANDON_LEGEND.slice();
   STATE.bayMapping = [];
   STATE.filteredProd = [];
   STATE.filteredOps = [];
@@ -2551,20 +2589,26 @@ function sbHeaders(key) {
   return h;
 }
 
+const SB_ATT_CHUNK_SIZE = 15000;
+
 function packCompactV2() {
-  const dict = { dates: [], machines: [], bays: [], blds: [], mchNames: [], groups: [], empls: [], statuses: [], skills: [] };
-  const idxOf = (arr, val) => {
+  const dict = { dates: [], machines: [], bays: [], blds: [], mchNames: [], groups: [], empls: [], statuses: [], skills: [], attStatuses: [] };
+  const idxMaps = Object.fromEntries(Object.keys(dict).map(k => [k, new Map()]));
+  const idxOf = (key, val) => {
     const v = val || "";
-    let i = arr.indexOf(v);
-    if (i === -1) { i = arr.length; arr.push(v); }
+    const m = idxMaps[key];
+    if (m.has(v)) return m.get(v);
+    const i = dict[key].length;
+    dict[key].push(v);
+    m.set(v, i);
     return i;
   };
   const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
 
   const prodTuples = STATE.production.map(p => [
-    idxOf(dict.dates, p.date), idxOf(dict.machines, p.machine), idxOf(dict.bays, p.bay),
-    idxOf(dict.blds, p.bld), idxOf(dict.mchNames, p.mchName), idxOf(dict.groups, p.group),
-    idxOf(dict.empls, p.emplId), r2(p.targetQty), r2(p.output), r2(p.scrap),
+    idxOf("dates", p.date), idxOf("machines", p.machine), idxOf("bays", p.bay),
+    idxOf("blds", p.bld), idxOf("mchNames", p.mchName), idxOf("groups", p.group),
+    idxOf("empls", p.emplId), r2(p.targetQty), r2(p.output), r2(p.scrap),
     r2(p.cvtStd), r2(p.cvtAct), r2(p.ctStd), r2(p.ctAct),
     r2(p.green), r2(p.orange), r2(p.grey), r2(p.white),
     r2(p.blue), r2(p.red), r2(p.purple), r2(p.yellow),
@@ -2572,19 +2616,25 @@ function packCompactV2() {
   ]);
 
   const opTuples = STATE.operators.map(o => [
-    o.id, o.name, idxOf(dict.statuses, o.status), idxOf(dict.bays, o.bay),
-    idxOf(dict.blds, o.bld), idxOf(dict.groups, o.group), o.title, o.tenureY, idxOf(dict.skills, o.skill)
+    o.id, o.name, idxOf("statuses", o.status), idxOf("bays", o.bay),
+    idxOf("blds", o.bld), idxOf("groups", o.group), o.title, o.tenureY, idxOf("skills", o.skill)
   ]);
 
-  return { dict, prodTuples, opTuples };
+  const attTuples = STATE.attendance.map(a => [
+    idxOf("dates", a.date), idxOf("empls", a.id), idxOf("groups", a.group),
+    idxOf("bays", a.bay), r2(a.paidHr), r2(a.otHr), idxOf("attStatuses", a.status)
+  ]);
+
+  return { dict, prodTuples, opTuples, attTuples };
 }
 
-function unpackCompactV2(manifestPayload, chunkArrays) {
+function unpackCompactV2(manifestPayload, chunkArrays, attChunkArrays = []) {
   const d = manifestPayload.dict;
   STATE.filesMeta = manifestPayload.filesMeta || [];
-  STATE.attendance = manifestPayload.attendance || [];
   STATE.skills = manifestPayload.skills || [];
-  STATE.colorLegend = manifestPayload.colorLegend || [];
+  STATE.colorLegend = (manifestPayload.colorLegend && manifestPayload.colorLegend.length)
+    ? manifestPayload.colorLegend
+    : DEFAULT_ANDON_LEGEND.slice();
   STATE.bayMapping = manifestPayload.bayMapping || [];
   STATE.audit = manifestPayload.audit || STATE.audit;
 
@@ -2608,6 +2658,22 @@ function unpackCompactV2(manifestPayload, chunkArrays) {
     });
   });
   STATE.production = allProd;
+
+  if (attChunkArrays && attChunkArrays.length) {
+    const allAtt = [];
+    const attSt = d.attStatuses || [];
+    attChunkArrays.forEach(arr => {
+      (arr || []).forEach(t => {
+        allAtt.push({
+          date: d.dates[t[0]] || "", id: d.empls[t[1]] || "", group: d.groups[t[2]] || "",
+          bay: d.bays[t[3]] || "", paidHr: t[4] || 0, otHr: t[5] || 0, status: attSt[t[6]] || "Present"
+        });
+      });
+    });
+    STATE.attendance = allAtt;
+  } else {
+    STATE.attendance = manifestPayload.attendance || [];
+  }
 }
 
 function unlockAdminSync() {
@@ -2647,11 +2713,15 @@ async function publishToSupabase() {
   btn.disabled = true;
 
   try {
-    const { dict, prodTuples, opTuples } = packCompactV2();
-    const totalChunks = Math.max(1, Math.ceil(prodTuples.length / SB_CHUNK_SIZE));
+    const { dict, prodTuples, opTuples, attTuples } = packCompactV2();
+    const prodChunks = prodTuples.length ? Math.ceil(prodTuples.length / SB_CHUNK_SIZE) : 0;
+    const attChunks = attTuples.length ? Math.ceil(attTuples.length / SB_ATT_CHUNK_SIZE) : 0;
+    const totalSteps = prodChunks + attChunks + 1;
+    let step = 0;
 
-    for (let i = 0; i < totalChunks; i++) {
-      btn.textContent = `Mengunggah bagian ${i + 1}/${totalChunks + 1}...`;
+    for (let i = 0; i < prodChunks; i++) {
+      step++;
+      btn.textContent = `Mengunggah produksi ${step}/${totalSteps}...`;
       const slice = prodTuples.slice(i * SB_CHUNK_SIZE, (i + 1) * SB_CHUNK_SIZE);
       const res = await fetch(`${url}/rest/v1/labour_snapshots?on_conflict=id`, {
         method: "POST",
@@ -2661,14 +2731,27 @@ async function publishToSupabase() {
       if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
     }
 
-    btn.textContent = `Menyimpan manifest (${totalChunks + 1}/${totalChunks + 1})...`;
+    for (let i = 0; i < attChunks; i++) {
+      step++;
+      btn.textContent = `Mengunggah absensi ${step}/${totalSteps}...`;
+      const slice = attTuples.slice(i * SB_ATT_CHUNK_SIZE, (i + 1) * SB_ATT_CHUNK_SIZE);
+      const res = await fetch(`${url}/rest/v1/labour_snapshots?on_conflict=id`, {
+        method: "POST",
+        headers: sbHeaders(key),
+        body: JSON.stringify({ id: `default_att_chunk_${i}`, payload: { rows: slice }, updated_at: new Date().toISOString() })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
+    }
+
+    step++;
+    btn.textContent = `Menyimpan manifest (${step}/${totalSteps})...`;
     const manifestPayload = {
       format: "compact_v2",
-      chunkCount: totalChunks,
+      chunkCount: prodChunks,
+      attChunkCount: attChunks,
       dict,
       opTuples,
       filesMeta: STATE.filesMeta,
-      attendance: STATE.attendance,
       skills: STATE.skills,
       colorLegend: STATE.colorLegend,
       bayMapping: STATE.bayMapping,
@@ -2683,7 +2766,7 @@ async function publishToSupabase() {
 
     STATE.sourceMode = "SUPABASE";
     updateSyncIndicators();
-    showToast(`Berhasil publikasikan ${fmtNum(STATE.production.length)} baris ke Supabase (${totalChunks} bagian)!`);
+    showToast(`Berhasil publikasikan ${fmtNum(STATE.production.length)} produksi & ${fmtNum(STATE.attendance.length)} absensi ke Supabase!`);
   } catch (err) {
     console.error(err);
     showToast(`Publish error: ${err.message.slice(0, 140)}`, true);
@@ -2707,13 +2790,19 @@ async function pullFromSupabase(notify = false) {
     const mf = rows[0].payload;
     if (mf.format === "compact_v2") {
       const count = mf.chunkCount || 0;
+      const attCount = mf.attChunkCount || 0;
       const chunkReqs = Array.from({ length: count }, (_, i) =>
         fetch(`${url}/rest/v1/labour_snapshots?id=eq.default_chunk_${i}&select=payload`, { headers: sbHeaders(key) })
           .then(r => r.json())
           .then(d => (d[0] && d[0].payload && d[0].payload.rows) || [])
       );
-      const chunks = await Promise.all(chunkReqs);
-      unpackCompactV2(mf, chunks);
+      const attReqs = Array.from({ length: attCount }, (_, i) =>
+        fetch(`${url}/rest/v1/labour_snapshots?id=eq.default_att_chunk_${i}&select=payload`, { headers: sbHeaders(key) })
+          .then(r => r.json())
+          .then(d => (d[0] && d[0].payload && d[0].payload.rows) || [])
+      );
+      const [chunks, attChunks] = await Promise.all([Promise.all(chunkReqs), Promise.all(attReqs)]);
+      unpackCompactV2(mf, chunks, attChunks);
       STATE.sourceMode = "SUPABASE";
       recomputeHygiene();
       populateFilterDropdowns(false);
@@ -2898,7 +2987,7 @@ window.addEventListener("DOMContentLoaded", async () => {
         STATE.operators = cached.operators || [];
         STATE.attendance = cached.attendance || [];
         STATE.skills = cached.skills || [];
-        STATE.colorLegend = cached.colorLegend || [];
+        STATE.colorLegend = (cached.colorLegend && cached.colorLegend.length) ? cached.colorLegend : DEFAULT_ANDON_LEGEND.slice();
         STATE.bayMapping = cached.bayMapping || [];
         STATE.audit = cached.audit || STATE.audit;
         STATE.sourceMode = "LOCAL";
